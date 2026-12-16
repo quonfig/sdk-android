@@ -61,7 +61,12 @@ kotlin {
 }
 
 dependencies {
+    // The only runtime deps besides the stdlib: coroutines here, lifecycle-process later (plan section 4).
+    implementation(libs.kotlinx.coroutines.android)
+
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockwebserver)
     testImplementation(libs.org.json)
     testImplementation(libs.snakeyaml)
 }

@@ -13,6 +13,8 @@ junit = "4.13.2"
 org-json = "20240303"
 # Test only: reads the ITD YAML in the drift-guard tests.
 snakeyaml = "2.3"
+# Test only: real-socket loader tests (plan section 4).
+mockwebserver = "4.12.0"
 dokka = "2.0.0"
 spotless = "8.10.3"
 ktlint = "1.5.0"
@@ -27,6 +29,7 @@ androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", 
 junit = { module = "junit:junit", version.ref = "junit" }
 org-json = { module = "org.json:json", version.ref = "org-json" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "mockwebserver" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
