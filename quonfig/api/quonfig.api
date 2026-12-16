@@ -1,0 +1,5 @@
+public final class com/quonfig/sdk/QuonfigVersion {
+	public static final field INSTANCE Lcom/quonfig/sdk/QuonfigVersion;
+	public static final field NAME Ljava/lang/String;
+}
+
