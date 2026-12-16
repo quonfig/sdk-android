@@ -231,4 +231,46 @@ class EnvelopeDecoderTest {
             )
         assertEquals(mapOf("a" to 1L, "b" to listOf(1.5, null, true, "s")), v.toPlain())
     }
+
+    /**
+     * Android's platform org.json hands back Integer, Long and Double (never
+     * BigInteger/BigDecimal). Build the tree with those boxed types directly so
+     * the Android number path runs on the JVM too.
+     */
+    @Test
+    fun androidOrgJsonNumberShapesDecode() {
+        fun entry(
+            type: String,
+            value: Any,
+        ) = JSONObject()
+            .put("value", JSONObject().put("type", type).put("value", value))
+            .put("configId", "c")
+            .put("configType", "config")
+            .put("valueType", type)
+            .put("ruleIndex", Integer.valueOf(1))
+        val root =
+            JSONObject()
+                .put(
+                    "evaluations",
+                    JSONObject()
+                        .put("i", entry("int", Integer.valueOf(42)))
+                        .put("l", entry("int", java.lang.Long.valueOf(-9_007_199_254_740_993L)))
+                        .put("d", entry("double", java.lang.Double.valueOf(3.5)))
+                        .put("whole", entry("double", java.lang.Double.valueOf(3.0)))
+                        .put("huge", entry("int", java.lang.Double.valueOf(1.2345678901234568e29))),
+                ).put("meta", JSONObject().put("version", "v").put("environment", "e").put("generation", java.lang.Long.valueOf(7L)))
+        val env = EnvelopeDecoder.decode(root).envelope
+
+        fun v(k: String) =
+            env.evaluations
+                .getValue(k)
+                .value.value
+        assertEquals(JsonValue.IntV(42), v("i"))
+        assertEquals(JsonValue.IntV(-9_007_199_254_740_993), v("l"))
+        assertEquals(JsonValue.Dbl(3.5), v("d"))
+        assertEquals(JsonValue.Dbl(3.0), v("whole"))
+        assertEquals(JsonValue.Dbl(1.2345678901234568e29), v("huge"))
+        assertEquals(1, env.evaluations.getValue("i").ruleIndex)
+        assertEquals(7L, env.meta.generation)
+    }
 }
