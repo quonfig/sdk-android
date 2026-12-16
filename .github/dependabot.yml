@@ -37,6 +37,10 @@ updates:
         versions: [">= 2.3.0"]
       - dependency-name: "org.jetbrains.kotlin:*"
         versions: [">= 2.3.0"]
+      # lifecycle-process is a runtime dep pinned to 2.8.x (plan section 4). A newer
+      # line can raise the Kotlin consumer floor (D14), so that is a human decision.
+      - dependency-name: "androidx.lifecycle:*"
+        versions: [">= 2.9.0"]
     groups:
       gradle-minor-patch:
         update-types: ["minor", "patch"]

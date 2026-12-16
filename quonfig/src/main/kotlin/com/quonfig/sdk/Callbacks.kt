@@ -13,6 +13,17 @@ public fun interface QuonfigChangeListener {
     public fun onChange()
 }
 
+/**
+ * The outcome of `Quonfig.initializeAsync`: the client, or the init error
+ * (exactly one is non-null). Runs on the main thread.
+ */
+public fun interface QuonfigInitCallback {
+    public fun onResult(
+        client: Quonfig?,
+        error: QuonfigInitException?,
+    )
+}
+
 /** Called once the client is ready (a config from the network or the cache). Runs on the main thread. */
 public fun interface QuonfigReadyCallback {
     public fun onReady()
