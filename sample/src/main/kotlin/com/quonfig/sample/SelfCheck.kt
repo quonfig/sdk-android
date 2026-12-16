@@ -1,9 +1,11 @@
 package com.quonfig.sample
 
+import android.os.Looper
 import android.util.Log
 import com.quonfig.sdk.Quonfig
 import com.quonfig.sdk.QuonfigConfigSource
 import com.quonfig.sdk.QuonfigLogLevel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
@@ -32,11 +34,20 @@ internal object SelfCheck {
 
             val before = q.changes.value
             val notified = AtomicInteger(0)
-            q.subscribe { notified.incrementAndGet() }.use {
-                withTimeout(30_000) { app.switchUser(SampleUser.BOB) }
-                expectUser(q, SampleUser.BOB, newCheckout = false, color = "purple", debugPasses = false)
-                check(q.changes.value > before) { "changes did not advance after updateContext" }
-            }
+            val offMain = AtomicInteger(0)
+            q
+                .subscribe {
+                    if (Looper.myLooper() != Looper.getMainLooper()) offMain.incrementAndGet()
+                    notified.incrementAndGet()
+                }.use {
+                    withTimeout(30_000) { app.switchUser(SampleUser.BOB) }
+                    expectUser(q, SampleUser.BOB, newCheckout = false, color = "purple", debugPasses = false)
+                    check(q.changes.value > before) { "changes did not advance after updateContext" }
+                    // The listener is posted to the main thread; give the post a moment to run.
+                    withTimeout(5_000) { while (notified.get() == 0) delay(50) }
+                }
+
+            check(offMain.get() == 0) { "listener called off the main thread" }
 
             @Suppress("UNCHECKED_CAST")
             val pricing = q.json(SampleFlags.PRICING) as? Map<String, Any?>
@@ -44,7 +55,7 @@ internal object SelfCheck {
             check(q.int(SampleFlags.RATE_LIMIT, 0) > 250) { "rate-limit=${q.int(SampleFlags.RATE_LIMIT, 0)}" }
 
             q.flush()
-            Log.i(SampleApp.TAG, "SELF-CHECK PASS (listener calls on main thread so far: ${notified.get()})")
+            Log.i(SampleApp.TAG, "SELF-CHECK PASS (listener calls, all on the main thread: ${notified.get()})")
         } catch (e: Throwable) {
             Log.e(SampleApp.TAG, "SELF-CHECK FAIL: ${e.javaClass.simpleName}: ${e.message}")
         }
