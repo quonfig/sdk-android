@@ -4,17 +4,27 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.time.Duration
@@ -29,6 +39,9 @@ import kotlin.time.Duration.Companion.seconds
  * [QuonfigInitException] and returns no client, `WAIT` keeps waiting, and
  * `CONTINUE` returns a client serving code defaults that heals in the
  * background. Getters are synchronous, never block and never throw.
+ *
+ * Callbacks (change listeners and the `*Async` twins of the suspend
+ * functions) run on the main thread, in order.
  *
  * The public `initialize` entry point (it needs an Android `Context` for the
  * disk cache and lifecycle) arrives with those providers; until then the
@@ -46,9 +59,40 @@ public class Quonfig internal constructor(
     authProbeDelay: () -> Duration,
     private val log: QuonfigLogSink,
     private val ioContext: CoroutineContext,
+    private val callbackExecutor: Executor,
+    dispatcher: CoroutineContext,
 ) {
     private val envKey: String = envKey(options)
     private val isShutdown = AtomicBoolean(false)
+
+    /**
+     * Runs the `*Async` twins. Not a child of [scope], so a call made after
+     * shutdown still reports its error to the callback.
+     */
+    private val asyncScope = CoroutineScope(dispatcher.minusKey(Job) + SupervisorJob())
+
+    /** Serializes the in-memory half of [updateContext]; never held across a fetch. */
+    private val contextSwitchLock = Mutex()
+    private val switchLock = Any()
+
+    /** Bumped by every switch before the loader moves; a fetch completes a switch only if it began at or after it. */
+    private val switchSeq = AtomicLong()
+
+    /** The latest [updateContext] still waiting for its fetch. Guarded by [switchLock]. */
+    private var pendingSwitch: PendingSwitch? = null
+
+    private class PendingSwitch(
+        val fingerprint: String,
+        val seq: Long,
+        val done: CompletableDeferred<Unit>,
+    )
+
+    private val changeCounter = MutableStateFlow(0L)
+
+    init {
+        // Bumped on the installing thread, before listeners are posted.
+        store.subscribe { changeCounter.update { it + 1 } }
+    }
 
     /** The poll loop. Its fetch applies a result only for the current context and logs degraded retries. */
     internal val poller: Poller =
@@ -75,6 +119,19 @@ public class Quonfig internal constructor(
         suspendCancellableCoroutine { cont ->
             val id = store.addReadyWaiter { cont.resume(Unit) }
             if (id != null) cont.invokeOnCancellation { store.removeReadyWaiter(id) }
+        }
+    }
+
+    /** [waitForReady] for Java: [callback] runs on the main thread once ready (at once when it already is). */
+    public fun waitForReadyAsync(callback: QuonfigReadyCallback): QuonfigCancellable {
+        val cancelled = AtomicBoolean(false)
+        val id =
+            store.addReadyWaiter {
+                post { if (!cancelled.get()) callback.onReady() }
+            }
+        return QuonfigCancellable {
+            cancelled.set(true)
+            if (id != null) store.removeReadyWaiter(id)
         }
     }
 
@@ -150,23 +207,237 @@ public class Quonfig internal constructor(
         asType: QuonfigValueType,
     ): EvaluationDetails = store.details(key, asType)
 
+    // Observation
+
+    /**
+     * Call [listener] after each change to the resolved config (change-only: a
+     * poll that returns the same values does not call it). Runs on the main
+     * thread. Close the result to unsubscribe.
+     */
+    public fun subscribe(listener: QuonfigChangeListener): QuonfigSubscription {
+        // Checked again on the main thread: a change posted before close() is not delivered.
+        val closed = AtomicBoolean(false)
+        val registration = store.subscribe { post { if (!closed.get()) listener.onChange() } }
+        return QuonfigSubscription {
+            closed.set(true)
+            registration.close()
+        }
+    }
+
+    /**
+     * A counter that goes up once per applied change. In Compose:
+     * `val version by quonfig.changes.collectAsState()`, then read the getters
+     * keyed on `version`.
+     */
+    public val changes: StateFlow<Long> = changeCounter.asStateFlow()
+
+    // Context
+
+    /**
+     * Switch to [context]. The previous context's values stop being served at
+     * once: the client serves the new context's cached copy, or the caller's
+     * defaults when there is none, then refetches.
+     *
+     * Returns once the new context's fetch has applied or failed (a failure
+     * keeps the cache or defaults and does not throw). A fetch for the old
+     * context still in flight is cancelled and never served or persisted. A
+     * call that a later switch supersedes returns as soon as that switch
+     * replaces it. Same-context calls refetch too.
+     *
+     * @throws IllegalStateException when the client is shut down, before or during the call.
+     */
+    @JvmSynthetic
+    public suspend fun updateContext(context: QuonfigContext) {
+        checkNotShutdown()
+        val fp = fingerprintFn.fingerprint(context)
+        // NonCancellable: a caller cancelled halfway must not leave the loader on
+        // one context and the store tagged with another.
+        val (pending, generation) =
+            withContext(NonCancellable) {
+                contextSwitchLock.withLock {
+                    checkNotShutdown()
+                    val pending = beginSwitch(fp)
+                    loader.context = context
+                    val cached = loadCached(fp)
+                    if (store.resetForContextSwitch(cached, fp)) {
+                        initState.setSource(if (cached == null) QuonfigConfigSource.DEFAULTS else QuonfigConfigSource.CACHE)
+                    }
+                    pending to poller.beginContextSwitch()
+                }
+            }
+        // The fetch runs in the client's scope, so a superseded caller is not
+        // held by a later context's fetch. If the generation moved on before it
+        // started (a poller restart or auth-failed rearm) and this switch is still
+        // waiting, fetch under the current generation rather than wait for a later poll.
+        scope.launch {
+            var gen = generation
+            while (!poller.fetchForGeneration(gen) && isPending(pending)) gen = poller.currentGeneration
+        }
+        pending.done.await()
+    }
+
+    /** [updateContext] for Java. [callback] runs on the main thread; cancelling skips it (the switch itself still happens). */
+    public fun updateContextAsync(
+        context: QuonfigContext,
+        callback: QuonfigCompletionCallback,
+    ): QuonfigCancellable = launchAsync(callback, CoroutineStart.ATOMIC) { updateContext(context) }
+
+    // Logging gate
+
+    /**
+     * The threshold the `log_level` config at [loggerKey] resolves to, or null
+     * when it is absent, not loaded yet, or holds an unknown level. Records no exposure.
+     */
+    public fun logLevelThreshold(loggerKey: String): QuonfigLogLevel? {
+        val d = store.details(loggerKey)
+        if (d.reason == EvaluationReason.ERROR) return null
+        val raw = (d.value as? QuonfigValue.Str)?.value ?: return null
+        return QuonfigLogLevel.fromWire(raw)
+    }
+
+    /**
+     * Whether a record at [level] passes the `log_level` config at [loggerKey]
+     * (sdk-go `ShouldLog`): true when [level] is at or above the threshold, and
+     * true when no threshold resolves.
+     */
+    public fun shouldLog(
+        level: QuonfigLogLevel,
+        loggerKey: String,
+    ): Boolean {
+        val threshold = logLevelThreshold(loggerKey) ?: return true
+        return level >= threshold
+    }
+
+    // Teardown
+
     /**
      * Stop polling and cancel every background task (init retries, the
-     * `CONTINUE` confirm fetch). Idempotent. Getters keep serving the last values.
+     * `CONTINUE` confirm fetch). An [updateContext] still waiting throws
+     * [IllegalStateException]. Idempotent. Getters keep serving the last values.
      */
     @JvmSynthetic
     public suspend fun shutdown() {
         if (!isShutdown.compareAndSet(false, true)) return
         poller.stop()
+        failPendingSwitch()
         scope.coroutineContext[Job]?.cancelAndJoin()
+    }
+
+    /** [shutdown] for Java. [callback], if given, runs on the main thread once stopped. */
+    @JvmOverloads
+    public fun shutdownAsync(callback: QuonfigCompletionCallback? = null) {
+        launchAsync(callback) { shutdown() }
     }
 
     /** [shutdown] without waiting, for a failed or cancelled init (the caller may already be cancelled). */
     private fun abandon() {
         isShutdown.set(true)
         poller.stop()
+        failPendingSwitch()
         scope.coroutineContext[Job]?.cancel()
     }
+
+    private fun checkNotShutdown() {
+        check(!isShutdown.get()) { "the Quonfig client is shut down" }
+    }
+
+    /** Record a new switch to [fp], releasing the one it supersedes. */
+    private fun beginSwitch(fp: String): PendingSwitch {
+        val next = PendingSwitch(fp, switchSeq.incrementAndGet(), CompletableDeferred())
+        val superseded =
+            synchronized(switchLock) {
+                pendingSwitch.also { pendingSwitch = next }
+            }
+        superseded?.done?.complete(Unit)
+        // A shutdown that ran before this switch registered could not fail it.
+        if (isShutdown.get()) failPendingSwitch()
+        return next
+    }
+
+    /** A fetch for [fp] that began at switch [seq] applied or failed: release a switch it answers. */
+    private fun settleSwitch(
+        fp: String,
+        seq: Long,
+    ) {
+        val done =
+            synchronized(switchLock) {
+                val p = pendingSwitch
+                if (p == null || p.fingerprint != fp || seq < p.seq) return
+                pendingSwitch = null
+                p.done
+            }
+        done.complete(Unit)
+    }
+
+    private fun isPending(p: PendingSwitch): Boolean = synchronized(switchLock) { pendingSwitch === p }
+
+    private fun failPendingSwitch() {
+        val p = synchronized(switchLock) { pendingSwitch.also { pendingSwitch = null } }
+        p?.done?.completeExceptionally(IllegalStateException("the Quonfig client was shut down"))
+    }
+
+    /** This context's cached envelope, or null (a read error is logged, never thrown). */
+    private suspend fun loadCached(fp: String): EvalEnvelope? {
+        val p = persistence ?: return null
+        return try {
+            withContext(ioContext) { p.load(envKey, fp) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] could not read the config cache: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** Runs [cb] through the callback executor, logging (class name only) anything it throws. */
+    private fun post(cb: () -> Unit) {
+        try {
+            callbackExecutor.execute {
+                try {
+                    cb()
+                } catch (e: VirtualMachineError) {
+                    throw e
+                } catch (e: Throwable) {
+                    emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] a callback threw ${e.javaClass.name}")
+                }
+            }
+        } catch (e: Exception) {
+            emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] could not post a callback: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Runs [block] for a Java twin; reports its outcome to [callback] on the main
+     * thread unless cancelled (checked again on the main thread). [start] ATOMIC
+     * makes a block that is cancelled before it starts still run to its first suspension.
+     */
+    private fun launchAsync(
+        callback: QuonfigCompletionCallback?,
+        start: CoroutineStart = CoroutineStart.DEFAULT,
+        block: suspend () -> Unit,
+    ): QuonfigCancellable {
+        val cancelled = AtomicBoolean(false)
+        val job =
+            asyncScope.launch(start = start) {
+                val error =
+                    try {
+                        block()
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        e
+                    }
+                if (callback != null) post { if (!cancelled.get()) callback.onComplete(error) }
+            }
+        return QuonfigCancellable {
+            cancelled.set(true)
+            job.cancel()
+        }
+    }
+
+    /** The store (tests). */
+    internal val storeForTesting: Store get() = store
 
     /** The poll the lifecycle would fire (tests). */
     internal suspend fun refreshForTesting() {
@@ -193,11 +464,24 @@ public class Quonfig internal constructor(
      * watermark keeps the disk copy from moving backwards.
      */
     private suspend fun fetchApplyPersist(): Boolean {
-        val (ctx, result) = loader.loadForCurrentContext()
+        // Context before switch sequence: a switch bumps the sequence before it
+        // moves the loader, so a fetch that sees the new context also sees its sequence.
+        val ctx = loader.context
+        val seq = switchSeq.get()
+        val fp = fingerprintFn.fingerprint(ctx)
+        val result =
+            try {
+                loader.loadFor(ctx).result
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A failed fetch ends an updateContext wait too: it keeps the cache or defaults.
+                settleSwitch(fp, seq)
+                throw e
+            }
         // Shut down (or cancelled) while the request was in flight: land nothing.
         currentCoroutineContext().ensureActive()
         if (isShutdown.get()) return false
-        val fp = fingerprintFn.fingerprint(ctx)
         if (!store.applyIfCurrent(result.envelope, fp)) return false
         initState.networkApplied(result.envelope.meta.version)
         try {
@@ -207,6 +491,7 @@ public class Quonfig internal constructor(
         } catch (e: Exception) {
             emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] could not save the config cache: ${e.javaClass.simpleName}")
         }
+        settleSwitch(fp, seq)
         return true
     }
 
@@ -426,6 +711,27 @@ public class Quonfig internal constructor(
     internal companion object {
         val DEFAULT_INIT_TIMEOUT: Duration = 5.seconds
 
+        /** A [Loader] for [context] with the transport options of [options] (the connect timeout is the request timeout, K6). */
+        fun loaderFor(
+            options: QuonfigOptions,
+            context: QuonfigContext,
+            client: HttpClient =
+                UrlConnectionHttpClient(
+                    connectTimeout = options.requestTimeout,
+                    readTimeout = options.requestTimeout,
+                    callTimeout = options.resourceTimeout,
+                ),
+        ): Loader =
+            Loader(
+                sdkKey = options.sdkKey,
+                context = context,
+                apiUrls = resolveApiUrls(options.domain, options.apiUrls),
+                collectContextMode = options.collectContextMode,
+                customHeaders = { options.customHeaders.headers() },
+                client = client,
+                logSink = options.logSink,
+            )
+
         /** A per-(key, domain) cache namespace, hashed so the SDK key never lands on disk in clear text. */
         fun envKey(options: QuonfigOptions): String = sha256Hex("${options.sdkKey}|${options.domain}".toByteArray(Charsets.UTF_8))
 
@@ -450,6 +756,7 @@ public class Quonfig internal constructor(
             now: () -> Long = { System.nanoTime() / 1_000_000 },
             coroutineContext: CoroutineContext = Dispatchers.Default,
             ioContext: CoroutineContext = Dispatchers.IO,
+            callbackExecutor: Executor = MainThreadExecutor,
         ): Quonfig {
             if (options.sdkKey.isBlank()) throw QuonfigInitException.MissingSdkKey()
             val log = options.logSink ?: AndroidLogSink
@@ -495,7 +802,21 @@ public class Quonfig internal constructor(
                 }
             val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]) + handler)
             val client =
-                Quonfig(options, loader, store, persistence, fingerprint, initState, scope, pollScheduler, authProbeDelay, log, ioContext)
+                Quonfig(
+                    options,
+                    loader,
+                    store,
+                    persistence,
+                    fingerprint,
+                    initState,
+                    scope,
+                    pollScheduler,
+                    authProbeDelay,
+                    log,
+                    ioContext,
+                    callbackExecutor,
+                    coroutineContext,
+                )
             try {
                 client.awaitFirstConfig(onInitFailure, cached != null, initTimeout, initRetryBackoff, now)
             } catch (e: Throwable) {

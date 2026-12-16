@@ -150,6 +150,7 @@ public final class com/quonfig/sdk/Quonfig {
 	public final fun durationMillis (Ljava/lang/String;J)J
 	public final fun durationMillis (Ljava/lang/String;JZ)J
 	public static synthetic fun durationMillis$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
+	public final fun getChanges ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getContext ()Lcom/quonfig/sdk/QuonfigContext;
 	public final fun getDouble (Ljava/lang/String;D)D
 	public final fun getDouble (Ljava/lang/String;DZ)D
@@ -163,14 +164,35 @@ public final class com/quonfig/sdk/Quonfig {
 	public static synthetic fun isEnabled$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;ZILjava/lang/Object;)Z
 	public final fun isReady ()Z
 	public final fun json (Ljava/lang/String;)Ljava/lang/Object;
+	public final fun logLevelThreshold (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigLogLevel;
+	public final fun shouldLog (Lcom/quonfig/sdk/QuonfigLogLevel;Ljava/lang/String;)Z
 	public final synthetic fun shutdown (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun shutdownAsync ()V
+	public final fun shutdownAsync (Lcom/quonfig/sdk/QuonfigCompletionCallback;)V
+	public static synthetic fun shutdownAsync$default (Lcom/quonfig/sdk/Quonfig;Lcom/quonfig/sdk/QuonfigCompletionCallback;ILjava/lang/Object;)V
 	public final fun string (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public final fun string (Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
 	public static synthetic fun string$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
 	public final fun stringList (Ljava/lang/String;Ljava/util/List;)Ljava/util/List;
 	public final fun stringList (Ljava/lang/String;Ljava/util/List;Z)Ljava/util/List;
 	public static synthetic fun stringList$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Ljava/util/List;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun subscribe (Lcom/quonfig/sdk/QuonfigChangeListener;)Lcom/quonfig/sdk/QuonfigSubscription;
+	public final synthetic fun updateContext (Lcom/quonfig/sdk/QuonfigContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun updateContextAsync (Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigCompletionCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
 	public final synthetic fun waitForReady (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun waitForReadyAsync (Lcom/quonfig/sdk/QuonfigReadyCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigCancellable {
+	public abstract fun cancel ()V
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigChangeListener {
+	public abstract fun onChange ()V
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigCompletionCallback {
+	public abstract fun onComplete (Ljava/lang/Throwable;)V
 }
 
 public final class com/quonfig/sdk/QuonfigConfigSource : java/lang/Enum {
@@ -212,6 +234,10 @@ public final class com/quonfig/sdk/QuonfigContext$Builder {
 	public final fun putValue (Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/ContextValue;)Lcom/quonfig/sdk/QuonfigContext$Builder;
 }
 
+public abstract interface class com/quonfig/sdk/QuonfigHeadersProvider {
+	public abstract fun headers ()Ljava/util/Map;
+}
+
 public abstract class com/quonfig/sdk/QuonfigInitException : java/lang/Exception {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
@@ -233,25 +259,62 @@ public final class com/quonfig/sdk/QuonfigInitException$Unavailable : com/quonfi
 }
 
 public final class com/quonfig/sdk/QuonfigLogLevel : java/lang/Enum {
+	public static final field Companion Lcom/quonfig/sdk/QuonfigLogLevel$Companion;
 	public static final field DEBUG Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field ERROR Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field FATAL Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field INFO Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field TRACE Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field WARN Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final fun fromWire (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireName ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static fun values ()[Lcom/quonfig/sdk/QuonfigLogLevel;
+}
+
+public final class com/quonfig/sdk/QuonfigLogLevel$Companion {
+	public final fun fromWire (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigLogLevel;
 }
 
 public abstract interface class com/quonfig/sdk/QuonfigLogSink {
 	public abstract fun emit (Lcom/quonfig/sdk/QuonfigLogLevel;Ljava/lang/String;)V
 }
 
+public final class com/quonfig/sdk/QuonfigLogger {
+	public fun <init> (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;)V
+	public fun <init> (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Lcom/quonfig/sdk/QuonfigLogSink;)V
+	public synthetic fun <init> (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Lcom/quonfig/sdk/QuonfigLogSink;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun debug (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun debug (Ljava/lang/String;)V
+	public final fun error (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun error (Ljava/lang/String;)V
+	public final fun fatal (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun fatal (Ljava/lang/String;)V
+	public final fun info (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun info (Ljava/lang/String;)V
+	public final fun log (Lcom/quonfig/sdk/QuonfigLogLevel;Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun log (Lcom/quonfig/sdk/QuonfigLogLevel;Ljava/lang/String;)V
+	public final fun trace (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun trace (Ljava/lang/String;)V
+	public final fun warn (Lcom/quonfig/sdk/QuonfigMessageSupplier;)V
+	public final fun warn (Ljava/lang/String;)V
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigMessageSupplier {
+	public abstract fun get ()Ljava/lang/String;
+}
+
 public final class com/quonfig/sdk/QuonfigOptions {
 	public final fun getApiUrls ()Ljava/util/List;
+	public final fun getCollectContextMode ()Lcom/quonfig/sdk/CollectContextMode;
+	public final fun getCustomHeaders ()Lcom/quonfig/sdk/QuonfigHeadersProvider;
 	public final fun getDomain ()Ljava/lang/String;
 	public final fun getLogSink ()Lcom/quonfig/sdk/QuonfigLogSink;
+	public final synthetic fun getRequestTimeout-UwyO8pc ()J
+	public final fun getRequestTimeoutMillis ()J
+	public final synthetic fun getResourceTimeout-UwyO8pc ()J
+	public final fun getResourceTimeoutMillis ()J
 	public final fun getSdkKey ()Ljava/lang/String;
 }
 
@@ -259,10 +322,24 @@ public final class com/quonfig/sdk/QuonfigOptions$Builder {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun apiUrls (Ljava/util/List;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun build ()Lcom/quonfig/sdk/QuonfigOptions;
+	public final fun collectContextMode (Lcom/quonfig/sdk/CollectContextMode;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun customHeaders (Lcom/quonfig/sdk/QuonfigHeadersProvider;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun domain (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun logSink (Lcom/quonfig/sdk/QuonfigLogSink;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final synthetic fun pollInterval-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun pollIntervalMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun requestTimeout-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun requestTimeoutMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun resourceTimeout-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun resourceTimeoutMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigReadyCallback {
+	public abstract fun onReady ()V
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigSubscription : java/lang/AutoCloseable {
+	public abstract fun close ()V
 }
 
 public abstract interface class com/quonfig/sdk/QuonfigValue {

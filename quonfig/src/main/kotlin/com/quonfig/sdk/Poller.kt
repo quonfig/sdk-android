@@ -2,7 +2,13 @@ package com.quonfig.sdk
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -70,6 +76,10 @@ internal class CoroutinePollScheduler(
  *   makes a stale tick do nothing. [stop] drops an armed follow-up.
  * - The fetch closure reads the current context itself; judging whether a
  *   result still belongs to the current context is the closure's job.
+ * - A context switch cancels the fetch in flight (its result belongs to the
+ *   old context), so the new context's fetch never waits behind a hung one.
+ *   This is stronger than sdk-swift, whose follow-up waits for the old fetch
+ *   (plan section 9, D11/N4).
  * - Auth-failure rule R1-R5: a poll cycle (a tick or a probe) the loader
  *   rejects as [AuthRejectedException] swaps the cadence for one probe every
  *   max(T in [150s, 300s], interval), logs one ERROR, and the first accepted
@@ -94,6 +104,7 @@ internal class Poller(
     private var pendingFollowUp = false
     private var authFailed = false
     private var fetches = 0
+    private var inFlight: Job? = null
 
     /** Whether a poll timer (or probe) is scheduled. */
     val isRunning: Boolean get() = synchronized(lock) { timer != null }
@@ -124,15 +135,28 @@ internal class Poller(
      * the refetch is its follow-up and this returns without waiting for it.
      */
     suspend fun updateContext() {
-        val gen =
-            synchronized(lock) {
-                val resume = interval
-                stopLocked()
-                if (resume != null) startLocked(resume)
-                generation
-            }
-        runFetch(gen, pollCycle = false)
+        fetchForGeneration(beginContextSwitch())
     }
+
+    /**
+     * The synchronous half of [updateContext]: restart the timer at the same
+     * interval and cancel the fetch in flight. Returns the generation to pass
+     * to [fetchForGeneration].
+     */
+    fun beginContextSwitch(): Long =
+        synchronized(lock) {
+            val resume = interval
+            stopLocked()
+            if (resume != null) startLocked(resume)
+            inFlight?.cancel()
+            generation
+        }
+
+    /**
+     * Fetch for [gen] (or arm the follow-up). Returns false, doing nothing, when
+     * the generation moved on: a later switch, start, stop or auth-failed rearm.
+     */
+    suspend fun fetchForGeneration(gen: Long): Boolean = runFetch(gen, pollCycle = false)
 
     /** Fetch now (or arm the one follow-up if a fetch is in flight). Never enters auth-failed. */
     suspend fun refreshNow() {
@@ -189,17 +213,18 @@ internal class Poller(
 
     /**
      * The dedup and coalesce core. Only a poll cycle can enter auth-failed
-     * (R2); any accepted fetch exits it.
+     * (R2); any accepted fetch exits it. Returns false when [gen] is stale and
+     * nothing ran or was armed.
      */
     private suspend fun runFetch(
         gen: Long,
         pollCycle: Boolean,
-    ) {
+    ): Boolean {
         synchronized(lock) {
-            if (gen != generation) return
+            if (gen != generation) return false
             if (fetching) {
                 pendingFollowUp = true
-                return
+                return true
             }
             fetching = true
         }
@@ -213,10 +238,13 @@ internal class Poller(
                 }
                 val line =
                     try {
-                        fetch()
+                        fetchCancellable()
                         synchronized(lock) { if (authFailed) exitAuthFailedLocked() else null }
                     } catch (e: CancellationException) {
-                        throw e
+                        // A context switch cancelled this fetch: go on to the follow-up it armed.
+                        // Anything else (shutdown, the caller cancelled) ends the loop.
+                        if (!currentCoroutineContext().isActive) throw e
+                        null
                     } catch (e: Exception) {
                         // A failed poll is non-fatal: the store keeps serving and the timer keeps running.
                         synchronized(lock) {
@@ -238,7 +266,7 @@ internal class Poller(
                     if (!pendingFollowUp) {
                         fetching = false
                         finished = true
-                        return
+                        return true
                     }
                 }
             }
@@ -247,6 +275,18 @@ internal class Poller(
             if (!finished) synchronized(lock) { fetching = false }
         }
     }
+
+    /** Runs [fetch] as a child job a context switch can cancel without cancelling this loop. */
+    private suspend fun fetchCancellable() =
+        coroutineScope {
+            val job = async(start = CoroutineStart.LAZY) { fetch() }
+            synchronized(lock) { inFlight = job }
+            try {
+                job.await()
+            } finally {
+                synchronized(lock) { if (inFlight === job) inFlight = null }
+            }
+        }
 
     private fun enterAuthFailedLocked(rejected: AuthRejectedException): Pair<QuonfigLogLevel, String> {
         authFailed = true

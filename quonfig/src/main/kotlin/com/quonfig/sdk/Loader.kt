@@ -222,8 +222,10 @@ internal class Loader(
      * @throws AuthRejectedException when the primary answered auth-class and no leg accepted.
      * @throws LoaderException.AllUrlsFailed when every leg failed otherwise.
      */
-    suspend fun loadForCurrentContext(): ContextLoad {
-        val ctx = context
+    suspend fun loadForCurrentContext(): ContextLoad = loadFor(context)
+
+    /** One hedged cycle for [ctx], which the caller read from [context] (see [loadForCurrentContext]). */
+    suspend fun loadFor(ctx: QuonfigContext): ContextLoad {
         val urls = apiUrls
         cycleHadFastFailure = false
         val failures = ArrayList<Failure>()
@@ -334,7 +336,8 @@ internal class Loader(
         headers["Authorization"] = authHeaderValue(sdkKey)
         headers["User-Agent"] = userAgent
         headers["Accept"] = "application/json"
-        // Applied before If-None-Match so the SDK's own header always wins.
+        // Custom headers can replace the three above (sdk-swift parity), but are
+        // applied before If-None-Match so the SDK's ETag header always wins.
         headers.putAll(customHeaders())
         val cached = synchronized(cache) { cache[url] }
         if (cached != null) headers["If-None-Match"] = cached.etag
