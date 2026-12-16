@@ -30,6 +30,8 @@ class TypedGetterContractTest {
             "c.int" to e("int", JsonValue.IntV(42)),
             "c.double" to e("double", JsonValue.Dbl(3.5)),
             "c.double.whole" to e("double", JsonValue.Dbl(3.0)),
+            // api-delivery (Go encoding/json) writes a whole float64 as `3`, which decodes to IntV.
+            "c.double.wire_int" to e("double", JsonValue.IntV(3)),
             "c.double.maxsafe" to e("double", JsonValue.Dbl(9_007_199_254_740_991.0)),
             "c.double.unsafe" to e("double", JsonValue.Dbl(9_007_199_254_740_992.0)),
             "c.double.huge" to e("double", JsonValue.Dbl(1e300)),
@@ -75,7 +77,7 @@ class TypedGetterContractTest {
     @Test
     fun intGetterSafeConversionsOnly() {
         val s = store()
-        val want = mapOf("c.int" to 42L, "c.double.whole" to 3L, "c.double.maxsafe" to 9_007_199_254_740_991L)
+        val want = mapOf("c.int" to 42L, "c.double.whole" to 3L, "c.double.wire_int" to 3L, "c.double.maxsafe" to 9_007_199_254_740_991L)
         for (k in keys) assertEquals("int($k)", want[k] ?: -1L, s.int(k, -1))
     }
 
@@ -87,6 +89,7 @@ class TypedGetterContractTest {
                 "c.int" to 42.0,
                 "c.double" to 3.5,
                 "c.double.whole" to 3.0,
+                "c.double.wire_int" to 3.0,
                 "c.double.maxsafe" to 9_007_199_254_740_991.0,
                 "c.double.unsafe" to 9_007_199_254_740_992.0,
                 "c.double.huge" to 1e300,

@@ -264,6 +264,22 @@ class StoreTest {
     }
 
     @Test
+    fun immediateReadyCallbacksAndErrorThrowingListenersAreIsolated() {
+        val logs = CapturingLogSink()
+        val store = Store(logs)
+        val after = AtomicInteger()
+        store.subscribe { TODO("listener not implemented") }
+        store.subscribe { after.incrementAndGet() }
+        store.apply(envelope(mapOf("a" to eval("int", JsonValue.IntV(1)))))
+        assertEquals("a listener throwing an Error does not stop the rest", 1, after.get())
+        assertEquals(1, logs.count(QuonfigLogLevel.WARN, "callback threw kotlin.NotImplementedError"))
+
+        store.onReady { throw IllegalStateException("late ready") }
+        assertNull(store.addReadyWaiter { throw IllegalStateException("late waiter") })
+        assertEquals(2, logs.count(QuonfigLogLevel.WARN, "callback threw java.lang.IllegalStateException"))
+    }
+
+    @Test
     fun readsBeforeReadyAreReplayedOnce() {
         val store = Store(CapturingLogSink())
         val count = AtomicInteger()

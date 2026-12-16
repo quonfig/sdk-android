@@ -123,21 +123,20 @@ internal class Store(
         val ready: List<() -> Unit>,
         val notify: List<() -> Unit>,
     ) {
-        /** Runs each callback in isolation: one that throws is logged and the rest still run. */
+        /**
+         * Runs each callback in isolation: one that throws is logged and the rest still run.
+         *
+         * Callbacks run outside the lock on the installing thread, so two concurrent
+         * installs (a poll and an `updateContext` refetch) can deliver out of order or
+         * overlap. Swift's actor serializes them; the client must deliver through one
+         * serial path (the main-thread posting planned for PR 8) to match.
+         */
         fun run(sink: QuonfigLogSink) {
-            for (cb in ready + notify) {
-                try {
-                    cb()
-                } catch (e: Exception) {
-                    try {
-                        sink.emit(QuonfigLogLevel.WARN, "[quonfig] a change or ready callback threw ${e.javaClass.name}")
-                    } catch (ignored: Exception) {
-                        // A failing sink must not break the store.
-                    }
-                }
-            }
+            for (cb in ready + notify) runIsolated(cb, sink)
         }
     }
+
+    private fun runCallback(cb: () -> Unit) = runIsolated(cb, sink)
 
     private fun installLocked(
         envelope: EvalEnvelope,
@@ -153,6 +152,9 @@ internal class Store(
             return Callbacks(false, emptyList(), emptyList())
         }
 
+        // Full Evaluation equality: unlike Swift's envelopeHash (value type, value,
+        // reason, ruleIndex, weightedValueIndex), a configId/configType-only change
+        // also notifies here. Harmless, and it keeps the held snapshot's metadata fresh.
         val changed = !wasReady || current.evaluations != envelope.evaluations
         if (changed || current.generation != incomingGen) {
             snapshot.set(ResolvedSnapshot(envelope.evaluations.toMap(), incomingGen, ready = true))
@@ -189,7 +191,7 @@ internal class Store(
                     false
                 }
             }
-        if (runNow) callback()
+        if (runNow) runCallback(callback)
     }
 
     /** Like [onReady], but returns an id for [removeReadyWaiter]; null when it already ran. */
@@ -202,7 +204,7 @@ internal class Store(
                     (nextReadyWaiterId++).also { readyWaiters[it] = callback }
                 }
             }
-        if (id == null) callback()
+        if (id == null) runCallback(callback)
         return id
     }
 
@@ -532,6 +534,27 @@ internal object AndroidLogSink : QuonfigLogSink {
             QuonfigLogLevel.WARN -> android.util.Log.w("Quonfig", message)
             // Not Log.wtf: it can kill the host process on some configurations.
             QuonfigLogLevel.ERROR, QuonfigLogLevel.FATAL -> android.util.Log.e("Quonfig", message)
+        }
+    }
+}
+
+/**
+ * Runs [cb], logging (class name only, never the message) anything it throws
+ * except VM errors such as OutOfMemoryError, which propagate.
+ */
+private fun runIsolated(
+    cb: () -> Unit,
+    sink: QuonfigLogSink,
+) {
+    try {
+        cb()
+    } catch (e: VirtualMachineError) {
+        throw e
+    } catch (e: Throwable) {
+        try {
+            sink.emit(QuonfigLogLevel.WARN, "[quonfig] a change or ready callback threw ${e.javaClass.name}")
+        } catch (ignored: Exception) {
+            // A failing sink must not break the store.
         }
     }
 }
