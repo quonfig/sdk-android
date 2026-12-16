@@ -12,7 +12,7 @@ junit = "4.13.2"
 # Test only: android.jar stubs org.json in JVM tests, so tests need the real one (plan section 4).
 org-json = "20240303"
 # Test only: reads the ITD YAML in the drift-guard tests.
-snakeyaml = "2.3"
+snakeyaml = "2.7"
 # Test only: real-socket loader tests (plan section 4).
 mockwebserver = "4.12.0"
 # Test only: the emulator (instrumented) smoke test (plan section 4).
@@ -21,10 +21,10 @@ androidx-test-core = "1.7.0"
 androidx-test-ext-junit = "1.3.0"
 androidx-test-orchestrator = "1.6.1"
 androidx-test-services = "1.6.0"
-dokka = "2.0.0"
-spotless = "8.10.3"
+dokka = "2.3.1"
+spotless = "8.12.0"
 ktlint = "1.5.0"
-bcv = "0.16.3"
+bcv = "0.18.2"
 # 0.30.x only: SonatypeHost.CENTRAL_PORTAL is the 0.30 API (dependabot ignores >= 0.31).
 vanniktech-publish = "0.30.0"
 
