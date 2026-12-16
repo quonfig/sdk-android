@@ -1,6 +1,7 @@
 package com.quonfig.sdk
 
 import com.quonfig.sdk.ScriptedHttpClient.Step
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -8,6 +9,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -327,6 +329,29 @@ class HedgeFailoverTest {
             load.cancel()
             runCurrent()
             assertEquals(setOf("primary", "secondary"), client.cancelled.toSet())
+        }
+
+    // A transport that throws CancellationException while its leg is still
+    // active (an inner withTimeout, a cancelled future) is a failed leg, not a
+    // silently vanished one: the cycle fails over at once and never hangs.
+    @Test
+    fun aStrayCancellationFromTheTransportFailsTheLegAndFailsOver() =
+        runTest {
+            val (loader, client) =
+                loader(mapOf("primary" to listOf(Step.Fail(CancellationException("inner timeout"))), "secondary" to listOf(ok())))
+            val result = withTimeout(60.seconds) { loader.load() }
+            assertEquals(1, result.envelope.meta.generation)
+            assertEquals("failed over at once, not at the hedge delay", 0L, currentTime)
+            assertEquals(listOf("primary", "secondary"), client.calls.map { it.leg })
+        }
+
+    @Test
+    fun aStrayCancellationOnTheLastLegDoesNotHangTheCycle() =
+        runTest {
+            val (loader, _) = loader(mapOf("primary" to listOf(Step.Fail(CancellationException("inner timeout")))), urls = listOf(primary))
+            val e = runCatching { withTimeout(60.seconds) { loader.load() } }.exceptionOrNull()
+            assertTrue("$e", e is LoaderException.AllUrlsFailed)
+            assertEquals("primary=primary.quonfig.com:443: CancellationException", loader.lastFailureSummary)
         }
 
     @Test

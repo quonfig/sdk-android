@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -304,7 +306,12 @@ internal class Loader(
             val result = fetch(base, ctx, status)
             LegEvent.Done(index, status[0], result, null)
         } catch (e: CancellationException) {
-            throw e
+            // Rethrow only when this leg itself was cancelled. A CancellationException
+            // from the transport while the leg is active (an inner withTimeout, a
+            // cancelled future) is a failed leg: swallowing it as a cancel would
+            // never send Done, and the cycle would wait forever.
+            currentCoroutineContext().ensureActive()
+            LegEvent.Done(index, status[0], null, e)
         } catch (e: Exception) {
             LegEvent.Done(index, status[0], null, e)
         }
@@ -314,7 +321,7 @@ internal class Loader(
     private fun url(
         base: String,
         ctx: QuonfigContext,
-    ): String = "$base/api/v2/configs/eval-with-context/${ctx.encodedPathSegment()}?collectContextMode=${collectContextMode.name}"
+    ): String = "$base/api/v2/configs/eval-with-context/${ctx.encodedPathSegment()}?collectContextMode=${collectContextMode.wireValue}"
 
     /** One leg. [status] receives the HTTP status as soon as a response arrives, even when this throws. */
     private suspend fun fetch(
