@@ -9,6 +9,10 @@ kotlin = "2.2.21"
 coroutines = "1.8.1"
 lifecycle = "2.8.7"
 junit = "4.13.2"
+# Test only: android.jar stubs org.json in JVM tests, so tests need the real one (plan section 4).
+org-json = "20240303"
+# Test only: reads the ITD YAML in the drift-guard tests.
+snakeyaml = "2.3"
 dokka = "2.0.0"
 spotless = "8.10.3"
 ktlint = "1.5.0"
@@ -21,6 +25,8 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
 junit = { module = "junit:junit", version.ref = "junit" }
+org-json = { module = "org.json:json", version.ref = "org-json" }
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }

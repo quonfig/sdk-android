@@ -1,3 +1,125 @@
+public abstract interface class com/quonfig/sdk/ContextFingerprintFn {
+	public static final field Companion Lcom/quonfig/sdk/ContextFingerprintFn$Companion;
+	public static final field DEFAULT Lcom/quonfig/sdk/ContextFingerprintFn;
+	public abstract fun fingerprint (Lcom/quonfig/sdk/QuonfigContext;)Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/ContextFingerprintFn$Companion {
+}
+
+public abstract interface class com/quonfig/sdk/ContextValue {
+	public static final field Companion Lcom/quonfig/sdk/ContextValue$Companion;
+	public static fun of (D)Lcom/quonfig/sdk/ContextValue;
+	public static fun of (J)Lcom/quonfig/sdk/ContextValue;
+	public static fun of (Ljava/lang/String;)Lcom/quonfig/sdk/ContextValue;
+	public static fun of (Ljava/util/List;)Lcom/quonfig/sdk/ContextValue;
+	public static fun of (Z)Lcom/quonfig/sdk/ContextValue;
+}
+
+public final class com/quonfig/sdk/ContextValue$Bool : com/quonfig/sdk/ContextValue {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lcom/quonfig/sdk/ContextValue$Bool;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/ContextValue$Bool;ZILjava/lang/Object;)Lcom/quonfig/sdk/ContextValue$Bool;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/ContextValue$Companion {
+	public final fun of (D)Lcom/quonfig/sdk/ContextValue;
+	public final fun of (J)Lcom/quonfig/sdk/ContextValue;
+	public final fun of (Ljava/lang/String;)Lcom/quonfig/sdk/ContextValue;
+	public final fun of (Ljava/util/List;)Lcom/quonfig/sdk/ContextValue;
+	public final fun of (Z)Lcom/quonfig/sdk/ContextValue;
+}
+
+public final class com/quonfig/sdk/ContextValue$Dbl : com/quonfig/sdk/ContextValue {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lcom/quonfig/sdk/ContextValue$Dbl;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/ContextValue$Dbl;DILjava/lang/Object;)Lcom/quonfig/sdk/ContextValue$Dbl;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/ContextValue$IntV : com/quonfig/sdk/ContextValue {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/quonfig/sdk/ContextValue$IntV;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/ContextValue$IntV;JILjava/lang/Object;)Lcom/quonfig/sdk/ContextValue$IntV;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/ContextValue$Str : com/quonfig/sdk/ContextValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/quonfig/sdk/ContextValue$Str;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/ContextValue$Str;Ljava/lang/String;ILjava/lang/Object;)Lcom/quonfig/sdk/ContextValue$Str;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/ContextValue$StrList : com/quonfig/sdk/ContextValue {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/quonfig/sdk/ContextValue$StrList;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/ContextValue$StrList;Ljava/util/List;ILjava/lang/Object;)Lcom/quonfig/sdk/ContextValue$StrList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/EvaluationReason : java/lang/Enum {
+	public static final field DEFAULT Lcom/quonfig/sdk/EvaluationReason;
+	public static final field ERROR Lcom/quonfig/sdk/EvaluationReason;
+	public static final field SPLIT Lcom/quonfig/sdk/EvaluationReason;
+	public static final field STATIC Lcom/quonfig/sdk/EvaluationReason;
+	public static final field TARGETING_MATCH Lcom/quonfig/sdk/EvaluationReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/EvaluationReason;
+	public static fun values ()[Lcom/quonfig/sdk/EvaluationReason;
+}
+
+public final class com/quonfig/sdk/QuonfigContext {
+	public fun <init> (Ljava/util/Map;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContexts ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigContext$Attributes {
+	public final fun put (Ljava/lang/String;D)V
+	public final synthetic fun put (Ljava/lang/String;I)V
+	public final fun put (Ljava/lang/String;J)V
+	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun put (Ljava/lang/String;Ljava/util/List;)V
+	public final fun put (Ljava/lang/String;Z)V
+}
+
+public final class com/quonfig/sdk/QuonfigContext$Builder {
+	public fun <init> ()V
+	public final fun build ()Lcom/quonfig/sdk/QuonfigContext;
+	public final synthetic fun context (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;D)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final synthetic fun put (Ljava/lang/String;Ljava/lang/String;I)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;J)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;Z)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final fun putValue (Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/ContextValue;)Lcom/quonfig/sdk/QuonfigContext$Builder;
+}
+
 public final class com/quonfig/sdk/QuonfigVersion {
 	public static final field INSTANCE Lcom/quonfig/sdk/QuonfigVersion;
 	public static final field NAME Ljava/lang/String;
