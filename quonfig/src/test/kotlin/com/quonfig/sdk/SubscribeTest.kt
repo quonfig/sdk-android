@@ -75,6 +75,24 @@ class SubscribeTest {
         }
 
     @Test
+    fun closeAfterAChangeIsPostedSkipsTheListener() =
+        runTest {
+            val server = Switchable("one")
+            val main = QueueExecutor()
+            val q = makeTestClient(server.client, ctx, executor = main)
+            val fired = AtomicInteger()
+            val sub = q.subscribe { fired.incrementAndGet() }
+
+            server.value = "two"
+            q.refreshForTesting()
+            assertEquals("the change is posted", 1, main.size)
+            sub.close()
+            main.drain()
+            assertEquals("a listener closed before the main thread runs it is not called", 0, fired.get())
+            q.shutdown()
+        }
+
+    @Test
     fun aThrowingListenerDoesNotStopTheOthers() =
         runTest {
             val server = Switchable("one")

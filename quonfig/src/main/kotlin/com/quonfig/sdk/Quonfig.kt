@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -214,8 +215,13 @@ public class Quonfig internal constructor(
      * thread. Close the result to unsubscribe.
      */
     public fun subscribe(listener: QuonfigChangeListener): QuonfigSubscription {
-        val registration = store.subscribe { post { listener.onChange() } }
-        return QuonfigSubscription { registration.close() }
+        // Checked again on the main thread: a change posted before close() is not delivered.
+        val closed = AtomicBoolean(false)
+        val registration = store.subscribe { post { if (!closed.get()) listener.onChange() } }
+        return QuonfigSubscription {
+            closed.set(true)
+            registration.close()
+        }
     }
 
     /**
@@ -260,8 +266,13 @@ public class Quonfig internal constructor(
                 }
             }
         // The fetch runs in the client's scope, so a superseded caller is not
-        // held by a later context's fetch.
-        scope.launch { poller.fetchForGeneration(generation) }
+        // held by a later context's fetch. If the generation moved on before it
+        // started (a poller restart or auth-failed rearm) and this switch is still
+        // waiting, fetch under the current generation rather than wait for a later poll.
+        scope.launch {
+            var gen = generation
+            while (!poller.fetchForGeneration(gen) && isPending(pending)) gen = poller.currentGeneration
+        }
         pending.done.await()
     }
 
@@ -269,7 +280,7 @@ public class Quonfig internal constructor(
     public fun updateContextAsync(
         context: QuonfigContext,
         callback: QuonfigCompletionCallback,
-    ): QuonfigCancellable = launchAsync(callback) { updateContext(context) }
+    ): QuonfigCancellable = launchAsync(callback, CoroutineStart.ATOMIC) { updateContext(context) }
 
     // Logging gate
 
@@ -358,6 +369,8 @@ public class Quonfig internal constructor(
         done.complete(Unit)
     }
 
+    private fun isPending(p: PendingSwitch): Boolean = synchronized(switchLock) { pendingSwitch === p }
+
     private fun failPendingSwitch() {
         val p = synchronized(switchLock) { pendingSwitch.also { pendingSwitch = null } }
         p?.done?.completeExceptionally(IllegalStateException("the Quonfig client was shut down"))
@@ -393,13 +406,19 @@ public class Quonfig internal constructor(
         }
     }
 
-    /** Runs [block] for a Java twin; reports its outcome to [callback] on the main thread unless cancelled. */
+    /**
+     * Runs [block] for a Java twin; reports its outcome to [callback] on the main
+     * thread unless cancelled (checked again on the main thread). [start] ATOMIC
+     * makes a block that is cancelled before it starts still run to its first suspension.
+     */
     private fun launchAsync(
         callback: QuonfigCompletionCallback?,
+        start: CoroutineStart = CoroutineStart.DEFAULT,
         block: suspend () -> Unit,
     ): QuonfigCancellable {
+        val cancelled = AtomicBoolean(false)
         val job =
-            asyncScope.launch {
+            asyncScope.launch(start = start) {
                 val error =
                     try {
                         block()
@@ -409,9 +428,12 @@ public class Quonfig internal constructor(
                     } catch (e: Exception) {
                         e
                     }
-                if (callback != null) post { callback.onComplete(error) }
+                if (callback != null) post { if (!cancelled.get()) callback.onComplete(error) }
             }
-        return QuonfigCancellable { job.cancel() }
+        return QuonfigCancellable {
+            cancelled.set(true)
+            job.cancel()
+        }
     }
 
     /** The store (tests). */

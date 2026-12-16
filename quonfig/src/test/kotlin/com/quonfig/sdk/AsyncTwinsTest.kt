@@ -109,6 +109,34 @@ class AsyncTwinsTest {
         }
 
     @Test
+    fun cancellingUpdateContextAsyncBeforeItStartsStillSwitches() =
+        runTest {
+            val q = makeTestClient(routed(), alice)
+            val done = AtomicInteger()
+            q.updateContextAsync(bob) { done.incrementAndGet() }.cancel()
+            runCurrent()
+            assertEquals("the switch itself still happened", bob.encodedPathSegment(), q.context.encodedPathSegment())
+            assertEquals("bob", q.string("who", "default"))
+            assertEquals(0, done.get())
+            q.shutdown()
+        }
+
+    @Test
+    fun cancellingAfterTheCallbackIsPostedSkipsIt() =
+        runTest {
+            val main = QueueExecutor()
+            val q = makeTestClient(routed(), alice, executor = main)
+            val done = AtomicInteger()
+            val handle = q.updateContextAsync(bob) { done.incrementAndGet() }
+            runCurrent()
+            assertEquals("the callback is posted", 1, main.size)
+            handle.cancel()
+            main.drain()
+            assertEquals("a cancel before the main thread runs it skips it", 0, done.get())
+            q.shutdown()
+        }
+
+    @Test
     fun shutdownAsyncCallsBackOnceStopped() =
         runTest {
             val q = makeTestClient(routed(), alice)

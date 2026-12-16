@@ -107,6 +107,23 @@ class ContextSwitchTest {
         }
 
     @Test
+    fun aGenerationBumpBeforeTheSwitchFetchStartsDoesNotStrandTheSwitch() =
+        runTest {
+            val mock = routed(alice to "alice", bob to "bob")
+            val q = makeTestClient(mock, alice)
+
+            // The switch's fetch is launched in the client scope; a generation bump
+            // (here a poller restart, as the auth-failed rearm does) lands before it runs.
+            val switchBob = async { q.updateContext(bob) }
+            val bump = async { q.poller.start(60.seconds) }
+            runCurrent()
+            bump.await()
+            assertTrue("bob's switch settled without waiting for a later poll", switchBob.isCompleted)
+            assertEquals("bob", q.who())
+            q.shutdown()
+        }
+
+    @Test
     fun aSupersededSwitchReturnsWhenTheNextSwitchReplacesIt() =
         runTest {
             val mock = routed(alice to "alice", bob to "bob", carol to "carol")

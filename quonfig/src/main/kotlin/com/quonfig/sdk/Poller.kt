@@ -152,10 +152,11 @@ internal class Poller(
             generation
         }
 
-    /** Fetch for [gen] (or arm the follow-up); nothing when a later switch, start or stop replaced it. */
-    suspend fun fetchForGeneration(gen: Long) {
-        runFetch(gen, pollCycle = false)
-    }
+    /**
+     * Fetch for [gen] (or arm the follow-up). Returns false, doing nothing, when
+     * the generation moved on: a later switch, start, stop or auth-failed rearm.
+     */
+    suspend fun fetchForGeneration(gen: Long): Boolean = runFetch(gen, pollCycle = false)
 
     /** Fetch now (or arm the one follow-up if a fetch is in flight). Never enters auth-failed. */
     suspend fun refreshNow() {
@@ -212,17 +213,18 @@ internal class Poller(
 
     /**
      * The dedup and coalesce core. Only a poll cycle can enter auth-failed
-     * (R2); any accepted fetch exits it.
+     * (R2); any accepted fetch exits it. Returns false when [gen] is stale and
+     * nothing ran or was armed.
      */
     private suspend fun runFetch(
         gen: Long,
         pollCycle: Boolean,
-    ) {
+    ): Boolean {
         synchronized(lock) {
-            if (gen != generation) return
+            if (gen != generation) return false
             if (fetching) {
                 pendingFollowUp = true
-                return
+                return true
             }
             fetching = true
         }
@@ -264,7 +266,7 @@ internal class Poller(
                     if (!pendingFollowUp) {
                         fetching = false
                         finished = true
-                        return
+                        return true
                     }
                 }
             }
