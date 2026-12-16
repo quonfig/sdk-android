@@ -1,0 +1,33 @@
+# Dependabot version updates (SOC 2 SSDLC). Weekly; minor and patch grouped.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"
+    labels: [dependencies, github-actions]
+    groups:
+      github-actions-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "deps"
+    labels: [dependencies, gradle]
+    open-pull-requests-limit: 5
+    ignore:
+      # vanniktech maven-publish API changes after 0.30.x (plan section 5)
+      - dependency-name: "com.vanniktech.maven.publish"
+        versions: [">= 0.31.0"]
+    groups:
+      gradle-minor-patch:
+        update-types: ["minor", "patch"]
