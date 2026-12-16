@@ -128,8 +128,8 @@ internal class Store(
          *
          * Callbacks run outside the lock on the installing thread, so two concurrent
          * installs (a poll and an `updateContext` refetch) can deliver out of order or
-         * overlap. Swift's actor serializes them; the client must deliver through one
-         * serial path (the main-thread posting planned for PR 8) to match.
+         * overlap. Swift's actor serializes them; the client matches that by posting
+         * public listeners to the main thread (`Quonfig.subscribe`).
          */
         fun run(sink: QuonfigLogSink) {
             for (cb in ready + notify) runIsolated(cb, sink)

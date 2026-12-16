@@ -85,7 +85,11 @@ public enum class QuonfigValueType(
     JSON("json"),
 }
 
-/** Log levels for the SDK's own log lines and the log-level gate. */
+/**
+ * Log levels for the SDK's own log lines and the log-level gate, lowest to
+ * highest. The order matches sdk-go `logLevelOrder` (TRACE=0 .. FATAL=5), so a
+ * threshold set in a `log_level` config means the same thing in every SDK.
+ */
 public enum class QuonfigLogLevel {
     TRACE,
     DEBUG,
@@ -93,6 +97,30 @@ public enum class QuonfigLogLevel {
     WARN,
     ERROR,
     FATAL,
+    ;
+
+    /** The upper-case wire name, as a `log_level` config stores it. */
+    public val wireName: String get() = name
+
+    /** Holds [fromWire]. */
+    public companion object {
+        /**
+         * Parse a wire value case-insensitively, also accepting `WARNING` and
+         * `CRITICAL`. Null for an unknown value, which the gate treats as "no
+         * threshold" (log everything), as sdk-go does.
+         */
+        @JvmStatic
+        public fun fromWire(raw: String): QuonfigLogLevel? =
+            when (raw.trim().uppercase(java.util.Locale.ROOT)) {
+                "TRACE" -> TRACE
+                "DEBUG" -> DEBUG
+                "INFO" -> INFO
+                "WARN", "WARNING" -> WARN
+                "ERROR" -> ERROR
+                "FATAL", "CRITICAL" -> FATAL
+                else -> null
+            }
+    }
 }
 
 /** Receives the SDK's log lines. The default writes to `android.util.Log` with tag `Quonfig`. */
