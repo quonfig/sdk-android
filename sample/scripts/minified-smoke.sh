@@ -17,9 +17,11 @@ TIMEOUT_SECONDS="${SMOKE_TIMEOUT_SECONDS:-90}"
 [ -f "$APK" ] || { echo "missing $APK; run ./gradlew :sample:assembleRelease"; exit 1; }
 
 adb wait-for-device
+# Clear every buffer (crash included) so a crash from an earlier run on this
+# emulator is not reported as ours.
+adb logcat -b all -c
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r "$APK"
-adb logcat -c
 adb shell am start -W -n "$PKG/.MainActivity" --ez selfCheck true
 
 dump() {

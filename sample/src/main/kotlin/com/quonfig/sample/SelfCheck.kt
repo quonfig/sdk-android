@@ -7,6 +7,7 @@ import com.quonfig.sdk.QuonfigLogLevel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The CI check of the minified (R8) sample on the emulator: launched with
@@ -30,12 +31,12 @@ internal object SelfCheck {
             expectUser(q, SampleUser.ALICE, newCheckout = true, color = "green", debugPasses = true)
 
             val before = q.changes.value
-            var notified = 0
-            val subscription = q.subscribe { notified++ }
-            withTimeout(30_000) { app.switchUser(SampleUser.BOB) }
-            expectUser(q, SampleUser.BOB, newCheckout = false, color = "purple", debugPasses = false)
-            check(q.changes.value > before) { "changes did not advance after updateContext" }
-            subscription.close()
+            val notified = AtomicInteger(0)
+            q.subscribe { notified.incrementAndGet() }.use {
+                withTimeout(30_000) { app.switchUser(SampleUser.BOB) }
+                expectUser(q, SampleUser.BOB, newCheckout = false, color = "purple", debugPasses = false)
+                check(q.changes.value > before) { "changes did not advance after updateContext" }
+            }
 
             @Suppress("UNCHECKED_CAST")
             val pricing = q.json(SampleFlags.PRICING) as? Map<String, Any?>
@@ -43,7 +44,7 @@ internal object SelfCheck {
             check(q.int(SampleFlags.RATE_LIMIT, 0) > 250) { "rate-limit=${q.int(SampleFlags.RATE_LIMIT, 0)}" }
 
             q.flush()
-            Log.i(SampleApp.TAG, "SELF-CHECK PASS (listener calls on main thread so far: $notified)")
+            Log.i(SampleApp.TAG, "SELF-CHECK PASS (listener calls on main thread so far: ${notified.get()})")
         } catch (e: Throwable) {
             Log.e(SampleApp.TAG, "SELF-CHECK FAIL: ${e.javaClass.simpleName}: ${e.message}")
         }

@@ -36,6 +36,9 @@ class SampleApp : Application() {
 
     /** Fixture mode: no `quonfig.sdkKey` in local.properties. */
     internal val fixtureMode: Boolean = BuildConfig.QUONFIG_SDK_KEY.isBlank()
+
+    // Written on Dispatchers.IO during init, read by the UI.
+    @Volatile
     internal var fixtureServer: FixtureServer? = null
         private set
 
