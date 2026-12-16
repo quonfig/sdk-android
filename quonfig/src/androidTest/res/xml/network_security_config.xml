@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Test APK only (plan section 11). API 28+ blocks cleartext HTTP by default; the
+  smoke test's MockWebServer is plain HTTP on the device itself, so cleartext is
+  allowed to localhost and 127.0.0.1 and nowhere else. The release AAR ships no
+  network-security changes.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>

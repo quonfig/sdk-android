@@ -20,6 +20,18 @@ android {
     defaultConfig {
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Test Orchestrator runs each test in its own process. Package data is kept
+        // between tests, so ProcessRestartCacheTest reads in a fresh process the
+        // cache its previous test wrote (plan section 11).
+        testInstrumentationRunnerArguments["clearPackageData"] = "false"
+        // staging-smoke.yaml only: the staging frontend key for StagingProbeTest, which
+        // skips without it. Passed to `am instrument` at run time, not built into an APK.
+        providers
+            .environmentVariable("QUONFIG_STAGING_FRONTEND_SDK_KEY")
+            .orNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { testInstrumentationRunnerArguments["quonfigStagingSdkKey"] = it }
     }
 
     compileOptions {
@@ -28,6 +40,11 @@ android {
     }
 
     testOptions {
+        // The test APK targets a current SDK, so API 28+ network rules (no cleartext
+        // by default) apply to the emulator smoke test as they do in customer apps.
+        targetSdk = 35
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+        animationsDisabled = true
         unitTests.all {
             // Tests assert the SDK reports the build's version without copying the literal.
             it.systemProperty("quonfig.expectedSdkVersion", project.version.toString())
@@ -39,6 +56,24 @@ android {
                         .dir("../integration-test-data")
                         .asFile.absolutePath
             it.systemProperty("quonfig.itdDir", itdDir)
+            // FixtureApiDeliveryTest runs only with -PfixtureRun=1 (CI job "Fixture api-delivery (JVM)"):
+            // it spawns real api-delivery processes in fixture mode from -PapiDeliveryDir
+            // (default: a sibling checkout), using -PapiDeliveryBin when it is already built.
+            providers.gradleProperty("fixtureRun").orNull?.let { run -> it.systemProperty("quonfig.fixtureRun", run) }
+            val apiDeliveryDir =
+                providers.gradleProperty("apiDeliveryDir").orNull
+                    ?: rootProject.layout.projectDirectory
+                        .dir("../api-delivery")
+                        .asFile.absolutePath
+            it.systemProperty("quonfig.apiDeliveryDir", apiDeliveryDir)
+            providers.gradleProperty("apiDeliveryBin").orNull?.let { bin -> it.systemProperty("quonfig.apiDeliveryBin", bin) }
+            it.systemProperty(
+                "quonfig.fixtureLogDir",
+                layout.buildDirectory
+                    .dir("fixture-logs")
+                    .get()
+                    .asFile.absolutePath,
+            )
         }
     }
 }
@@ -70,6 +105,14 @@ dependencies {
     testImplementation(libs.mockwebserver)
     testImplementation(libs.org.json)
     testImplementation(libs.snakeyaml)
+
+    // Emulator smoke test (src/androidTest, plan section 11). Test APK only; the AAR ships none of it.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.mockwebserver)
+    androidTestUtil(libs.androidx.test.orchestrator)
+    androidTestUtil(libs.androidx.test.services)
 }
 
 mavenPublishing {
