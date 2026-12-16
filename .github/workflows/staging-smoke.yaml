@@ -45,6 +45,10 @@ jobs:
       - name: Setup Gradle
         if: env.HAS_STAGING_KEY == 'true'
         uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+        with:
+          # This run carries the staging key: never write a Gradle cache that
+          # PR runs could read.
+          cache-read-only: true
 
       - name: Enable KVM
         if: env.HAS_STAGING_KEY == 'true'
@@ -79,9 +83,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: staging-smoke-reports
-          # Not the UTP logs under androidTest-results/*/: they echo the
-          # instrumentation arguments, which carry the staging key.
+          # JUnit XML only. Not the UTP logs (they echo the instrumentation
+          # arguments, which carry the staging key) and not the HTML report
+          # (it can include logcat); this repo is public.
           path: |
-            sdk-kotlin/quonfig/build/reports/androidTests/
             sdk-kotlin/quonfig/build/outputs/androidTest-results/connected/debug/TEST-*.xml
           if-no-files-found: ignore

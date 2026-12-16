@@ -5,7 +5,8 @@ name: Publish
 # Central Portal. No tag, no publish. Same pattern as sdk-java.
 #
 # Gated on the whole CI workflow on the tagged commit (JVM, emulator smoke,
-# fixture api-delivery): a red job means nothing ships.
+# fixture api-delivery): a red job means nothing ships. On a tag the fixture
+# job fails, rather than skips, when QUONFIG_REPO_TOKEN is missing.
 #
 # The `release` environment must hold the four secrets below (the same
 # Sonatype account and GPG key as sdk-java, D4). Until it does, the publish

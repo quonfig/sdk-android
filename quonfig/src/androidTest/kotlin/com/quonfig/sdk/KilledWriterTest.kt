@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.random.Random
 
 /**
  * A cache write interrupted by process death leaves a readable record (plan
@@ -27,7 +28,11 @@ class KilledWriterTest {
         File(sdkDir(), "cache").deleteRecursively()
         var midWriteKills = 0
         var lastGeneration = 0L
-        repeat(ROUNDS) { round ->
+        var rounds = 0
+        // At least MIN_ROUNDS kills, and keep going (up to MAX_ROUNDS) until one
+        // lands inside a write, so the test always exercises the atomic rename.
+        while (rounds < MIN_ROUNDS || (midWriteKills == 0 && rounds < MAX_ROUNDS)) {
+            val round = rounds++
             progress.delete()
             val connection =
                 object : ServiceConnection {
@@ -52,6 +57,8 @@ class KilledWriterTest {
             // Unbind first so the system does not restart the service after the kill;
             // the writer thread keeps looping until the SIGKILL.
             ctx.unbindService(connection)
+            // Vary where in the write loop the kill lands.
+            Thread.sleep(Random.nextLong(0, 50))
             Process.killProcess(pid)
             eventually("round $round: the writer process to die") { !File("/proc/$pid").exists() }
 
@@ -66,12 +73,14 @@ class KilledWriterTest {
             assertTrue("round $round: the newest complete record or later", envelope.meta.generation > lastGeneration)
             lastGeneration = envelope.meta.generation
         }
-        android.util.Log.i("QuonfigSmoke", "writer killed $ROUNDS times; $midWriteKills inside a write (temp file left)")
+        android.util.Log.i("QuonfigSmoke", "writer killed $rounds times; $midWriteKills inside a write (temp file left)")
         progress.delete()
+        assertTrue("at least one of $rounds kills landed inside a write", midWriteKills >= 1)
     }
 
     private companion object {
-        const val ROUNDS = 5
+        const val MIN_ROUNDS = 5
+        const val MAX_ROUNDS = 20
     }
 
     private fun generationOf(progress: File): Long =
