@@ -28,6 +28,15 @@ updates:
       # vanniktech maven-publish API changes after 0.30.x (plan section 5)
       - dependency-name: "com.vanniktech.maven.publish"
         versions: [">= 0.31.0"]
+      # D14 A consumer floor (plan section 3): consumers on Kotlin 1.9 must be able to
+      # read our metadata. coroutines 1.9+ is built with Kotlin 2.x, and Kotlin 2.3+ may
+      # drop languageVersion 1.9. Raising either is a human decision, not a bot bump.
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+        versions: [">= 1.9.0"]
+      - dependency-name: "org.jetbrains.kotlin.android*"
+        versions: [">= 2.3.0"]
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: [">= 2.3.0"]
     groups:
       gradle-minor-patch:
         update-types: ["minor", "patch"]

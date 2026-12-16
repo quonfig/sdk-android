@@ -8,6 +8,12 @@ package com.quonfig.sdk
  * in `gradle.properties` (a unit test checks this).
  */
 public object QuonfigVersion {
-    /** The SDK version string, for example `0.1.0`. */
-    public const val NAME: String = "0.1.0-SNAPSHOT"
+    /**
+     * The SDK version string, for example `0.1.0`.
+     *
+     * A `@JvmField val`, not a `const`, so callers read the version of the AAR
+     * on their runtime classpath rather than an inlined compile-time copy.
+     */
+    @JvmField
+    public val NAME: String = "0.1.0-SNAPSHOT"
 }
