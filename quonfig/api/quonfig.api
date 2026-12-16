@@ -100,6 +100,7 @@ public final class com/quonfig/sdk/QuonfigContext {
 
 public final class com/quonfig/sdk/QuonfigContext$Attributes {
 	public final fun put (Ljava/lang/String;D)V
+	public final synthetic fun put (Ljava/lang/String;I)V
 	public final fun put (Ljava/lang/String;J)V
 	public final fun put (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun put (Ljava/lang/String;Ljava/util/List;)V
@@ -111,6 +112,7 @@ public final class com/quonfig/sdk/QuonfigContext$Builder {
 	public final fun build ()Lcom/quonfig/sdk/QuonfigContext;
 	public final synthetic fun context (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;D)Lcom/quonfig/sdk/QuonfigContext$Builder;
+	public final synthetic fun put (Ljava/lang/String;Ljava/lang/String;I)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;J)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcom/quonfig/sdk/QuonfigContext$Builder;
