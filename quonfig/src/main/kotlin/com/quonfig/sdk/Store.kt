@@ -527,8 +527,8 @@ internal object AndroidLogSink : QuonfigLogSink {
             QuonfigLogLevel.DEBUG -> android.util.Log.d("Quonfig", message)
             QuonfigLogLevel.INFO -> android.util.Log.i("Quonfig", message)
             QuonfigLogLevel.WARN -> android.util.Log.w("Quonfig", message)
-            QuonfigLogLevel.ERROR -> android.util.Log.e("Quonfig", message)
-            QuonfigLogLevel.FATAL -> android.util.Log.wtf("Quonfig", message)
+            // Not Log.wtf: it can kill the host process on some configurations.
+            QuonfigLogLevel.ERROR, QuonfigLogLevel.FATAL -> android.util.Log.e("Quonfig", message)
         }
     }
 }
