@@ -15,6 +15,22 @@ gitignored `local.properties` at your SDK, or set `ANDROID_HOME`.
 ./gradlew apiDump   # after an intended public API change; commit quonfig/api/quonfig.api
 ```
 
+Emulator smoke tests (`quonfig/src/androidTest`) need a running emulator or
+device (CI uses an API 33 ATD image). They run under AndroidX Test
+Orchestrator, one process per test, so the process-restart cache test is real:
+
+```bash
+./gradlew :quonfig:connectedDebugAndroidTest
+```
+
+The suite against a real api-delivery in fixture mode spawns api-delivery from
+a sibling `../api-delivery` checkout (Go required) and the sibling
+`../integration-test-data` fixtures; every other test run skips it:
+
+```bash
+./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.sdk.fixture.*' -PfixtureRun=1
+```
+
 ## Lifecycle, offline cache and processes
 
 - While the app is in the foreground the client refetches every 60 seconds

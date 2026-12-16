@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # publish.yaml (later, qfg-lt5cr.6) calls this on the tagged commit.
+  # publish.yaml calls this on the tagged commit; every job must pass before a publish.
   workflow_call:
 
 permissions:
@@ -54,4 +54,185 @@ jobs:
           path: |
             sdk-kotlin/quonfig/build/reports/
             sdk-kotlin/quonfig/build/test-results/
+          if-no-files-found: ignore
+
+  emulator:
+    # Plan section 11, emulator job 1. Not a required check yet: it joins the
+    # main-ssdlc ruleset after 10 consecutive green runs (qfg-lt5cr.6). Renaming
+    # it then would block every PR, so keep the name.
+    name: Emulator smoke (API 33)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API_LEVEL: 33
+      AVD_TARGET: aosp_atd
+      AVD_ARCH: x86_64
+      EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+    steps:
+      - name: Checkout sdk-kotlin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
+        with:
+          path: sdk-kotlin
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6  # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+
+      # Hardware acceleration: ubuntu-latest has /dev/kvm, but the runner user
+      # cannot open it until this rule is in place.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Build the test APKs before the emulator boots, so the boot timeout is
+      # not spent compiling.
+      - name: Assemble debug and androidTest APKs
+        working-directory: sdk-kotlin
+        run: ./gradlew :quonfig:assembleDebugAndroidTest --stacktrace
+
+      - name: AVD cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-${{ env.API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-v1
+
+      - name: Create AVD and boot snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          force-avd-creation: false
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: false
+          script: echo "AVD snapshot created for the cache."
+
+      # One retry of the test step (plan section 11); a second red run fails the job.
+      - name: Instrumented smoke tests (connectedDebugAndroidTest)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.AVD_TARGET }}
+          arch: ${{ env.AVD_ARCH }}
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: true
+          working-directory: sdk-kotlin
+          script: ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace || (echo "::warning::instrumented tests failed once; retrying" && ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace)
+
+      - name: Upload instrumented test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: emulator-reports
+          path: |
+            sdk-kotlin/quonfig/build/reports/androidTests/
+            sdk-kotlin/quonfig/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+
+  fixture-api-delivery:
+    # Plan section 11: the SDK against real api-delivery in fixture mode (no
+    # Gitea, no Postgres), sdk-java's failover-chaos pattern. Tracks
+    # api-delivery main on purpose, so it is not required yet; it joins the
+    # ruleset after 10 consecutive green runs (qfg-lt5cr.6).
+    name: Fixture api-delivery (JVM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # api-delivery is private: the checkout needs the repo secret
+    # QUONFIG_REPO_TOKEN (read access to quonfig/api-delivery), as in sdk-java.
+    # Without it (Dependabot, or before the secret is added) the job skips
+    # instead of failing. The `secrets` context is not allowed in step `if:`.
+    env:
+      HAS_REPO_TOKEN: ${{ secrets.QUONFIG_REPO_TOKEN != '' }}
+    steps:
+      - name: Skipped (no api-delivery access token)
+        if: env.HAS_REPO_TOKEN != 'true'
+        run: |
+          echo "QUONFIG_REPO_TOKEN is not available to this run; skipping the fixture api-delivery suite."
+          echo "Fixture api-delivery: skipped (no QUONFIG_REPO_TOKEN)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout sdk-kotlin
+        if: env.HAS_REPO_TOKEN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
+        with:
+          path: sdk-kotlin
+
+      - name: Checkout integration-test-data
+        if: env.HAS_REPO_TOKEN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
+        with:
+          repository: quonfig/integration-test-data
+          path: integration-test-data
+          # Same pin as the JVM job: the fixture workspace api-delivery serves.
+          ref: v2026.12.14
+
+      - name: Checkout api-delivery
+        if: env.HAS_REPO_TOKEN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
+        with:
+          repository: quonfig/api-delivery
+          path: api-delivery
+          ref: main
+          token: ${{ secrets.QUONFIG_REPO_TOKEN }}
+
+      - name: Record resolved api-delivery SHA
+        if: env.HAS_REPO_TOKEN == 'true'
+        run: |
+          sha="$(git -C api-delivery rev-parse HEAD)"
+          echo "api-delivery main resolved to ${sha}"
+          echo "api-delivery: \`main\` @ \`${sha}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6  # v4
+        if: env.HAS_REPO_TOKEN == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        if: env.HAS_REPO_TOKEN == 'true'
+        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+
+      - name: Set up Go (to build api-delivery)
+        if: env.HAS_REPO_TOKEN == 'true'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0
+        with:
+          go-version-file: api-delivery/go.mod
+          cache-dependency-path: api-delivery/go.sum
+
+      - name: Build api-delivery
+        if: env.HAS_REPO_TOKEN == 'true'
+        working-directory: api-delivery
+        env:
+          GOWORK: "off"
+        run: go build -o "$RUNNER_TEMP/api-delivery" ./cmd/server
+
+      # Spawns primary and secondary api-delivery processes in fixture mode
+      # (FIXTURE_DIR = ITD data/integration-tests) behind TCP fault proxies.
+      - name: Fixture api-delivery suite
+        if: env.HAS_REPO_TOKEN == 'true'
+        working-directory: sdk-kotlin
+        run: >-
+          ./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.sdk.fixture.*'
+          -PfixtureRun=1 -PapiDeliveryDir="$GITHUB_WORKSPACE/api-delivery"
+          -PapiDeliveryBin="$RUNNER_TEMP/api-delivery" --stacktrace
+
+      - name: Upload fixture reports and server logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: fixture-api-delivery-reports
+          path: |
+            sdk-kotlin/quonfig/build/reports/tests/
+            sdk-kotlin/quonfig/build/test-results/
+            sdk-kotlin/quonfig/build/fixture-logs/
           if-no-files-found: ignore
