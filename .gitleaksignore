@@ -1,0 +1,8 @@
+# gitleaks false positives (fingerprint per line: <commit>:<file>:<rule>:<line>).
+# Read from the base branch, so an entry must merge before the PR it clears.
+#
+# qfg-lt5cr.4 (PR #11): the binary-compatibility-validator dump line
+# `public final class com/quonfig/sdk/QuonfigInitException$MissingSdkKey : ...`
+# matches generic-api-key ("SdkKey :" followed by a long class path). It is a
+# class name in a generated API dump, not a credential.
+32c9a48a9193dcbc895c1cb55e0885b2c34bf34a:quonfig/api/quonfig.api:generic-api-key:219
