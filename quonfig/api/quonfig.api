@@ -1,3 +1,12 @@
+public final class com/quonfig/sdk/CollectContextMode : java/lang/Enum {
+	public static final field NONE Lcom/quonfig/sdk/CollectContextMode;
+	public static final field PERIODIC_EXAMPLE Lcom/quonfig/sdk/CollectContextMode;
+	public static final field SHAPE_ONLY Lcom/quonfig/sdk/CollectContextMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/CollectContextMode;
+	public static fun values ()[Lcom/quonfig/sdk/CollectContextMode;
+}
+
 public abstract interface class com/quonfig/sdk/ContextFingerprintFn {
 	public static final field Companion Lcom/quonfig/sdk/ContextFingerprintFn$Companion;
 	public static final field DEFAULT Lcom/quonfig/sdk/ContextFingerprintFn;
