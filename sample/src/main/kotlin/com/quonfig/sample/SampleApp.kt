@@ -86,6 +86,7 @@ class SampleApp : Application() {
         val base = "http://127.0.0.1:${server.start()}"
         return QuonfigOptions
             .Builder(FIXTURE_SDK_KEY)
+            // Expected: the SDK logs one WARN that explicit apiURLs disable failover.
             .apiUrls(listOf(base))
             .telemetryUrl(base)
             // Short intervals so the demo shows poll-driven changes and telemetry quickly.

@@ -47,6 +47,7 @@ Java-only apps can use the SDK too: every suspend function has a callback twin.
 import com.quonfig.sdk.OnInitFailure
 import com.quonfig.sdk.Quonfig
 import com.quonfig.sdk.QuonfigContext
+import kotlin.time.Duration.Companion.seconds
 
 val context =
     QuonfigContext.Builder()
@@ -114,7 +115,9 @@ Quonfig.initializeAsync(getApplicationContext(), options, context, (quonfig, err
 
 The other Java twins: `waitForReadyAsync`, `updateContextAsync`, `flushAsync`
 and `shutdownAsync`. Callbacks are `fun interface`s, so Java lambdas fit, and
-they run on the main thread. Each `*Async` call returns a `QuonfigCancellable`.
+they run on the main thread. `initializeAsync`, `waitForReadyAsync` and
+`updateContextAsync` return a `QuonfigCancellable`; `flushAsync` and
+`shutdownAsync` return nothing.
 
 ## Initialize in `Application.onCreate` without blocking
 
@@ -130,12 +133,18 @@ class MyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
-            _quonfig.value = Quonfig.initialize(
-                this@MyApp,
-                sdkKey = BuildConfig.QUONFIG_SDK_KEY,
-                quonfigContext = currentUserContext(),
-                onInitFailure = OnInitFailure.CONTINUE,
-            )
+            try {
+                _quonfig.value = Quonfig.initialize(
+                    this@MyApp,
+                    sdkKey = BuildConfig.QUONFIG_SDK_KEY,
+                    quonfigContext = currentUserContext(),
+                    onInitFailure = OnInitFailure.CONTINUE,
+                )
+            } catch (e: QuonfigInitException) {
+                // A blank key throws MissingSdkKey even under CONTINUE.
+                // Leave the client null: the app runs on code defaults.
+                Log.w("MyApp", "Quonfig init failed", e)
+            }
         }
     }
 }
@@ -148,13 +157,17 @@ class MyApp : Application() {
 - Do **not** write `runBlocking { Quonfig.initialize(...) }` in `onCreate`: it
   blocks app start for up to `initTimeout` (5s by default) and risks an ANR.
 - With `OnInitFailure.CONTINUE` (or a cached copy on disk), `initialize`
-  returns a client. Under the default `FAIL` it can throw; catch
+  returns a client unless the key is blank (`MissingSdkKey`). Under the default
+  `FAIL` it can also throw on timeout or a rejected key, so always catch
   `QuonfigInitException` (see the next section).
 
 ## Init failure modes
 
 `initialize` returns once a config is available: from the network or from the
-on-disk cache of an earlier run (a cached copy counts as config). Each attempt
+on-disk cache of an earlier run (a cached copy counts as config). With
+`CONTINUE`, a cached copy returns at once and one background fetch confirms it.
+With `FAIL` or `WAIT`, a cached copy does not return early: `initialize` waits
+for the network up to `initTimeout`, then returns on the cache. Each attempt
 is a hedged fetch: the secondary API host is tried 2s after the primary (at
 once if the primary fails fast), and the first answer wins. Attempts retry with
 backoff until `initTimeout` (default 5s). When there is no answer and no cached
@@ -227,8 +240,9 @@ config has the getter's type.
 `SPLIT`, `DEFAULT`, `ERROR`), `variant`, `ruleIndex`, `weightedValueIndex`,
 `configId`, `configType` and `errorCode`.
 
-Every getter takes `logExposure = false` for reads that should not count in
-telemetry (debug screens, pre-render probes):
+Every typed getter except `json` takes `logExposure = false` for reads that
+should not count in telemetry (debug screens, pre-render probes). A `json(key)`
+read always counts:
 
 ```kotlin
 val on = quonfig.isEnabled("new-checkout", logExposure = false)
@@ -388,7 +402,7 @@ What the SDK sends:
   key and a User-Agent naming the SDK version and the Android version. The
   server may keep example contexts (see `collectContextMode`).
 - To api-telemetry (`telemetry.<domain>`): evaluation counts per flag and
-  value, a random ID generated per process, and the SDK name and version. No
+  value, a random ID generated per client, and the SDK name and version. No
   context, no device identifier.
 
 What the SDK stores on the device, under `noBackupFilesDir`: the evaluated

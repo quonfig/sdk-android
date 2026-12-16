@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -28,6 +29,11 @@ internal object SelfCheck {
         try {
             val q = withTimeout(30_000) { app.client.filterNotNull().first() }
             withTimeout(30_000) { q.waitForReady() }
+            // A re-run on an install with a cache returns at once on CACHE (CONTINUE);
+            // wait for the background confirm fetch to land the network copy.
+            withTimeoutOrNull(30_000) {
+                while (q.source != QuonfigConfigSource.NETWORK) delay(100)
+            }
             check(q.source == QuonfigConfigSource.NETWORK) { "source=${q.source}, expected NETWORK" }
 
             expectUser(q, SampleUser.ALICE, newCheckout = true, color = "green", debugPasses = true)

@@ -41,8 +41,10 @@ for _ in $(seq 1 "$TIMEOUT_SECONDS"); do
     echo "minified sample: FAIL"
     exit 1
   fi
-  if adb logcat -d -b crash | grep -q "$PKG"; then
-    adb logcat -d -b crash
+  # Capture first: `adb | grep -q` under pipefail can SIGPIPE adb and miss the crash.
+  crash="$(adb logcat -d -b crash)"
+  if grep -q "$PKG" <<<"$crash"; then
+    echo "$crash"
     dump
     echo "minified sample: CRASHED"
     exit 1
