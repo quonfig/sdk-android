@@ -142,6 +142,8 @@ internal class FileTelemetryQueueStore(
     val directory: File,
 ) : TelemetryQueueStore {
     override fun load(): List<StoredTelemetryBatch> {
+        // A crash between write and rename leaves a temp file; it is never a valid batch.
+        directory.listFiles { f -> f.isFile && f.name.endsWith(TEMP_EXTENSION) }?.forEach { it.delete() }
         val files = directory.listFiles { f -> f.isFile && f.name.endsWith(EXTENSION) } ?: return emptyList()
         return files.sortedBy { it.name }.mapNotNull { f ->
             val id = f.name.removeSuffix(EXTENSION)
@@ -167,7 +169,7 @@ internal class FileTelemetryQueueStore(
     ) {
         try {
             directory.mkdirs()
-            val tmp = File(directory, "$id.tmp")
+            val tmp = File(directory, id + TEMP_EXTENSION)
             tmp.writeBytes(body)
             if (!tmp.renameTo(File(directory, id + EXTENSION))) tmp.delete()
         } catch (e: Exception) {
@@ -181,6 +183,7 @@ internal class FileTelemetryQueueStore(
 
     companion object {
         const val EXTENSION: String = ".json"
+        const val TEMP_EXTENSION: String = ".tmp"
 
         fun batchId(
             createdAt: Long,
@@ -268,7 +271,8 @@ internal class TelemetryReporter(
     private var busy = false
 
     @Volatile private var disabled = false
-    private var closed = false
+
+    @Volatile private var closed = false
     private var lastFailureAt: Long? = null
     private var retryAfterUntil: Long? = null
 
@@ -294,7 +298,7 @@ internal class TelemetryReporter(
         details: EvaluationDetails,
         wire: WireValue,
     ) {
-        if (disabled) return
+        if (disabled || closed) return
         val ck =
             CounterKey(
                 key = key,
@@ -351,7 +355,7 @@ internal class TelemetryReporter(
         val body = serializeWindow()
         synchronized(lock) {
             if (body != null) append(body)
-            if (queue.isEmpty() || disabled || busy) return
+            if (queue.isEmpty() || disabled || closed || busy) return
             busy = true
         }
         try {
@@ -362,22 +366,24 @@ internal class TelemetryReporter(
     }
 
     /**
-     * The final flush at shutdown (P8): serialize the live window, write it to
-     * disk, then POST it once within [budget]. The retained queue is not
-     * drained, and the 30s floor does not hold back this one POST. A failed
-     * POST leaves the batch on disk for the next start. Afterwards the
-     * reporter sends nothing more.
+     * The final flush at shutdown (P8, sdk-swift `flushOnBackground`):
+     * serialize the live window and write it to disk first, then POST it once
+     * within [budget]. The retained queue is not drained. If a POST is already
+     * in flight, or the 30s floor or `Retry-After` has not elapsed, nothing is
+     * sent; the window is on disk for the next start. Afterwards the reporter
+     * records and sends nothing more, and a drain still in flight stops after
+     * its current POST.
      */
     suspend fun finalFlush(budget: Duration = TelemetryPolicy.FINAL_FLUSH_BUDGET) {
-        val body = serializeWindow()
         val batch =
             synchronized(lock) {
                 if (closed) return
                 closed = true
-                if (disabled || body == null || busy) return
+                if (disabled) return
+                val body = serializeWindow() ?: return
                 restoreIfNeeded()
                 val b = append(body)
-                if (queue.none { it === b }) return
+                if (busy || !sendAllowed() || queue.none { it === b }) return
                 busy = true
                 b
             }
@@ -477,7 +483,7 @@ internal class TelemetryReporter(
     /** POST retained batches oldest-first, one at a time; stop at the first retryable failure. */
     private suspend fun drain() {
         while (true) {
-            val batch = synchronized(lock) { if (disabled) null else queue.firstOrNull() } ?: break
+            val batch = synchronized(lock) { if (disabled || closed) null else queue.firstOrNull() } ?: break
             if (!attempt(batch, policy.timeout)) break
         }
         synchronized(lock) {
@@ -749,6 +755,9 @@ internal class TelemetryReporter(
     val isEnabled: Boolean get() = !disabled
 
     val isPostInFlight: Boolean get() = synchronized(lock) { busy }
+
+    /** Counters in the live window. */
+    val counterCount: Int get() = synchronized(countersLock) { counters.size }
 
     val isRunning: Boolean get() = synchronized(lock) { loop?.isActive == true }
 

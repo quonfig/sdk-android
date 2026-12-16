@@ -463,4 +463,86 @@ class TelemetryTransportTest {
             assertTrue(second.stub.body(0).contains("\"E4-0\""))
             assertTrue(second.stub.body(1).contains("\"E5-0\""))
         }
+
+    // Final flush (P8) edge cases
+
+    @Test
+    fun finalFlushDuringAPostInFlightWritesTheWindowToDiskAndDoesNotDrain() =
+        runTest {
+            val f = telemetryFixture(tmp.newFolder(), startLoop = false)
+            val release = CompletableDeferred<Int>()
+            f.stub.script(TelemetryStub.Step.Gate(release))
+            f.record("A")
+            val first = launch { f.reporter.tick() }
+            testScheduler.runCurrent()
+            assertTrue(f.reporter.isPostInFlight)
+            f.record("B")
+            f.reporter.finalFlush()
+            // The live window is on disk even though a POST was in flight.
+            assertEquals(2, f.filesOnDisk())
+            release.complete(200)
+            first.join()
+            // The in-flight drain stops at shutdown: B is not POSTed, it stays on disk.
+            assertEquals(1, f.stub.postCount)
+            assertEquals(1, f.filesOnDisk())
+            val left =
+                f.dir
+                    .walkTopDown()
+                    .first { it.isFile && it.name.endsWith(".json") }
+                    .readText()
+            assertTrue(left.contains("\"B-0\""))
+            f.record("C")
+            f.reporter.tick()
+            assertEquals(1, f.stub.postCount)
+        }
+
+    @Test
+    fun finalFlushHonorsRetryAfter() =
+        runTest {
+            val f = telemetryFixture(tmp.newFolder())
+            f.stub.script(TelemetryStub.Step.Status(429, retryAfter = "600"))
+            f.record("A")
+            advance(60_000)
+            assertEquals(1, f.stub.postCount)
+            advance(60_000)
+            f.record("B")
+            f.reporter.stop()
+            f.reporter.finalFlush()
+            assertEquals(1, f.stub.postCount)
+            assertEquals(2, f.filesOnDisk())
+        }
+
+    @Test
+    fun finalFlushHonorsTheThirtySecondFloor() =
+        runTest {
+            val f = telemetryFixture(tmp.newFolder())
+            f.stub.script(fail503)
+            f.record("A")
+            advance(60_000)
+            assertEquals(1, f.stub.postCount)
+            advance(10_000)
+            f.record("B")
+            f.reporter.stop()
+            f.reporter.finalFlush()
+            assertEquals(1, f.stub.postCount)
+            assertEquals(2, f.filesOnDisk())
+        }
+
+    @Test
+    fun noCountsAreRecordedAfterShutdown() =
+        runTest {
+            val f = telemetryFixture(tmp.newFolder(), startLoop = false)
+            f.reporter.finalFlush()
+            f.record("A")
+            assertEquals(0, f.reporter.counterCount)
+        }
+
+    @Test
+    fun leftoverTempFilesAreCleanedOnLoad() {
+        val dir = tmp.newFolder()
+        java.io.File(dir, "000000000000001-00000001-deadbeef.tmp").writeText("{}")
+        val store = FileTelemetryQueueStore(dir)
+        assertTrue(store.load().isEmpty())
+        assertEquals(0, dir.listFiles()!!.size)
+    }
 }

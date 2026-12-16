@@ -383,6 +383,8 @@ class TelemetryTest {
             assertEquals(2, f.retainedCount)
             assertEquals(2, f.stub.postCount)
             val retainedShas = setOf(f.stub.sha(0))
+            // Past the 30s floor, so the final flush may send (it honors the floor and Retry-After, as Swift does).
+            advance(31_000)
             q.isEnabled("C-0")
             f.stub.always(TelemetryStub.Step.Hang)
 
