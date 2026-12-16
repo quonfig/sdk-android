@@ -244,7 +244,8 @@ class StoreTest {
 
     @Test
     fun subscriptionCloseStopsNotificationsAndListenersAreIsolated() {
-        val store = Store(CapturingLogSink())
+        val logs = CapturingLogSink()
+        val store = Store(logs)
         val a = AtomicInteger()
         val b = AtomicInteger()
         val sub = store.subscribe { a.incrementAndGet() }
@@ -253,6 +254,8 @@ class StoreTest {
         store.apply(envelope(mapOf("a" to eval("int", JsonValue.IntV(1)))))
         assertEquals(1, a.get())
         assertEquals(1, b.get())
+        assertEquals(1, logs.count(QuonfigLogLevel.WARN, "callback threw java.lang.IllegalStateException"))
+        assertFalse("the exception message is not logged", logs.all().contains("bad listener"))
         sub.close()
         sub.close()
         store.apply(envelope(mapOf("a" to eval("int", JsonValue.IntV(2)))))

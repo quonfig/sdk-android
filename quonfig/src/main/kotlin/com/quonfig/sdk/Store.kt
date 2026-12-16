@@ -38,7 +38,8 @@ internal class Store(
 ) {
     private val snapshot = AtomicReference(ResolvedSnapshot.EMPTY)
     private val lock = Any()
-    private val readFailures = ReadFailureWarnings(logSink ?: AndroidLogSink)
+    private val sink: QuonfigLogSink = logSink ?: AndroidLogSink
+    private val readFailures = ReadFailureWarnings(sink)
 
     private val subscribers = ConcurrentHashMap<Long, () -> Unit>()
     private val nextSubscriberId = AtomicLong()
@@ -85,7 +86,7 @@ internal class Store(
             if (this.contextTag != null && this.contextTag != contextTag) return false
             callbacks = installLocked(envelope, rejectOlder = true)
         }
-        callbacks.run()
+        callbacks.run(sink)
         return true
     }
 
@@ -104,7 +105,7 @@ internal class Store(
             this.contextTag = contextTag
             callbacks = installLocked(cached ?: EvalEnvelope(emptyMap(), EvalMeta("", "")), rejectOlder = false)
         }
-        callbacks.run()
+        callbacks.run(sink)
         return true
     }
 
@@ -113,7 +114,7 @@ internal class Store(
         rejectOlder: Boolean,
     ): Boolean {
         val callbacks = synchronized(lock) { installLocked(envelope, rejectOlder) }
-        callbacks.run()
+        callbacks.run(sink)
         return callbacks.changed
     }
 
@@ -122,16 +123,18 @@ internal class Store(
         val ready: List<() -> Unit>,
         val notify: List<() -> Unit>,
     ) {
-        fun run() {
-            ready.forEach(::isolated)
-            notify.forEach(::isolated)
-        }
-
-        private fun isolated(cb: () -> Unit) {
-            try {
-                cb()
-            } catch (e: Exception) {
-                // One bad callback must not break the others or the store.
+        /** Runs each callback in isolation: one that throws is logged and the rest still run. */
+        fun run(sink: QuonfigLogSink) {
+            for (cb in ready + notify) {
+                try {
+                    cb()
+                } catch (e: Exception) {
+                    try {
+                        sink.emit(QuonfigLogLevel.WARN, "[quonfig] a change or ready callback threw ${e.javaClass.name}")
+                    } catch (ignored: Exception) {
+                        // A failing sink must not break the store.
+                    }
+                }
             }
         }
     }
