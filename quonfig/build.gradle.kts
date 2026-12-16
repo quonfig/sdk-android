@@ -31,6 +31,14 @@ android {
         unitTests.all {
             // Tests assert the SDK reports the build's version without copying the literal.
             it.systemProperty("quonfig.expectedSdkVersion", project.version.toString())
+            // The ITD checkout the drift-guard tests read. CI checks it out beside
+            // sdk-kotlin (pinned tag); -PitdDir=<path> points at another checkout.
+            val itdDir =
+                providers.gradleProperty("itdDir").orNull
+                    ?: rootProject.layout.projectDirectory
+                        .dir("../integration-test-data")
+                        .asFile.absolutePath
+            it.systemProperty("quonfig.itdDir", itdDir)
         }
     }
 }
@@ -54,6 +62,8 @@ kotlin {
 
 dependencies {
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+    testImplementation(libs.snakeyaml)
 }
 
 mavenPublishing {
