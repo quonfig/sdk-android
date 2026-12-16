@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test APK only. The release AAR ships none of this (plan section 11). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <!-- Drives the real ProcessLifecycleOwner: without an Activity the process stays CREATED. -->
+        <activity
+            android:name="com.quonfig.sdk.SmokeActivity"
+            android:exported="false" />
+
+        <!-- Writes the cache in its own process so a test can kill that process mid-write. -->
+        <service
+            android:name="com.quonfig.sdk.CacheWriterService"
+            android:exported="false"
+            android:process=":cachewriter" />
+    </application>
+</manifest>

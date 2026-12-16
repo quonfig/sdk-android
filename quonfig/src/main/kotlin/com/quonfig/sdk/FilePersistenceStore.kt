@@ -46,6 +46,7 @@ internal class FilePersistenceStore(
     private val indexFile = File(directory, "index.json")
     private val log: QuonfigLogSink = logSink ?: AndroidLogSink
     private val loggedError = AtomicBoolean(false)
+    private val sweptTemps = AtomicBoolean(false)
 
     /** Guards [pending] and every file operation; a read never sees half a write. */
     private val lock = Any()
@@ -117,6 +118,7 @@ internal class FilePersistenceStore(
         key: String,
         p: PendingWrite,
     ) {
+        sweepStaleTempsOnce()
         val file = File(cacheDir, fileName(key))
         val incoming = p.envelope.meta.generation
         // Watermark (sdk-swift Persistence.save): never let an older versioned
@@ -146,6 +148,23 @@ internal class FilePersistenceStore(
             File(cacheDir, fileName(entries.removeAt(0).key)).delete()
         }
         writeIndexLocked(entries)
+    }
+
+    /**
+     * Delete `*.tmp` files a writer killed mid-write left behind ([atomicWrite]
+     * names each one uniquely, so nothing ever overwrites them). Once per
+     * store, on the first write. A temp file younger than [STALE_TEMP_MS] may
+     * belong to a write in progress in another process, so it is left alone.
+     */
+    private fun sweepStaleTempsOnce() {
+        if (!sweptTemps.compareAndSet(false, true)) return
+        val cutoff = now() - STALE_TEMP_MS
+        for (dir in listOf(directory, cacheDir)) {
+            val temps = dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") } ?: continue
+            for (f in temps) {
+                if (f.lastModified() < cutoff) f.delete()
+            }
+        }
     }
 
     /** The record for [key], or null; a record that cannot be used is deleted. */
@@ -245,6 +264,9 @@ internal class FilePersistenceStore(
 
         /** Distinct contexts kept on disk (sdk-swift `defaultMaxCachedContexts`); an internal constant (K7). */
         const val MAX_CACHED_CONTEXTS: Int = 10
+
+        /** A temp file older than this is an orphan from a killed writer, not a write in progress. */
+        const val STALE_TEMP_MS: Long = 60_000
 
         /** One daemon writer thread for every store in the process; it exits when idle. */
         val SHARED_WRITER: Executor by lazy {

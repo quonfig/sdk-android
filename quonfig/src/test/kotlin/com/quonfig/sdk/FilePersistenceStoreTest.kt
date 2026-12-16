@@ -191,4 +191,30 @@ class FilePersistenceStoreTest {
         assertNotNull(loaded)
         assertEquals(envelope, loaded)
     }
+
+    @Test
+    fun staleTempFilesFromAKilledWriterAreRemovedOnTheNextWrite() {
+        val base = tmp.newFolder()
+        val now = 1_700_000_000_000
+        val root = File(base, "com.quonfig.sdk")
+        val cache = File(root, "cache").apply { mkdirs() }
+        // A writer killed mid-write leaves its uniquely named temp file behind.
+        val staleRecord = File(cache, "abc.json.1a2b3c4d.tmp").apply { writeText("partial") }
+        val staleIndex = File(root, "index.json.5e6f7a8b.tmp").apply { writeText("partial") }
+        staleRecord.setLastModified(now - 120_000)
+        staleIndex.setLastModified(now - 120_000)
+        // A temp file this young may belong to a write in progress in another process.
+        val fresh = File(cache, "def.json.9c0d1e2f.tmp").apply { writeText("in progress") }
+        fresh.setLastModified(now - 1_000)
+        val unrelated = File(cache, "notes.txt").apply { writeText("keep") }
+        unrelated.setLastModified(now - 120_000)
+
+        store(base, now = { now }).save(env("alice", 10), envKey, "fp-a")
+
+        assertFalse("stale record temp removed", staleRecord.exists())
+        assertFalse("stale index temp removed", staleIndex.exists())
+        assertTrue("a young temp file is left alone", fresh.exists())
+        assertTrue("only *.tmp files are swept", unrelated.exists())
+        assertEquals(env("alice", 10), store(base).load(envKey, "fp-a"))
+    }
 }
