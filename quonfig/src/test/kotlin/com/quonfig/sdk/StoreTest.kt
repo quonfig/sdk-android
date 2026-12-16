@@ -310,7 +310,7 @@ class StoreTest {
                 ),
             )
         val seen = mutableListOf<Pair<String, EvaluationDetails>>()
-        store.exposureRecorder = { key, details -> seen.add(key to details) }
+        store.exposureRecorder = { key, details, _ -> seen.add(key to details) }
         assertTrue(store.isEnabled("flag"))
         assertTrue(store.isEnabled("flag", logExposure = false))
         store.int("bad", 0)

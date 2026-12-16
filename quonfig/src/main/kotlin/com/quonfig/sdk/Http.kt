@@ -21,6 +21,8 @@ internal class HttpRequest(
     val url: String,
     val headers: Map<String, String>,
     val method: String = "GET",
+    /** The request body, sent as is with a fixed length. Null sends none. */
+    val body: ByteArray? = null,
 )
 
 /** One HTTP response. [header] reads case-insensitively (Unleash #6: proxies lowercase headers). */
@@ -62,9 +64,9 @@ internal class CallTimeoutException(
  * - The blocking work runs on plain `Dispatchers.IO` (plan section 3).
  */
 internal class UrlConnectionHttpClient(
-    private val connectTimeout: Duration = 10.seconds,
-    private val readTimeout: Duration = 10.seconds,
-    private val callTimeout: Duration = 30.seconds,
+    internal val connectTimeout: Duration = 10.seconds,
+    internal val readTimeout: Duration = 10.seconds,
+    internal val callTimeout: Duration = 30.seconds,
     private val executor: Executor = Dispatchers.IO.asExecutor(),
 ) : HttpClient {
     override suspend fun execute(request: HttpRequest): HttpResponse =
@@ -81,6 +83,11 @@ internal class UrlConnectionHttpClient(
             conn.connectTimeout = connectTimeout.inWholeMilliseconds.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             conn.readTimeout = readTimeout.inWholeMilliseconds.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             for ((name, value) in request.headers) conn.setRequestProperty(name, value)
+            val body = request.body
+            if (body != null) {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+            }
             val io = executor
             // disconnect() on a connection that has not connected yet does
             // nothing, and the queued disconnect can run before the blocking
@@ -102,6 +109,7 @@ internal class UrlConnectionHttpClient(
                         disconnectQuietly(conn)
                         return@execute
                     }
+                    if (body != null) conn.outputStream.use { it.write(body) }
                     cont.resume(perform(conn))
                 } catch (e: Throwable) {
                     disconnectQuietly(conn)

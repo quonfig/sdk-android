@@ -150,6 +150,10 @@ public final class com/quonfig/sdk/Quonfig {
 	public final fun durationMillis (Ljava/lang/String;J)J
 	public final fun durationMillis (Ljava/lang/String;JZ)J
 	public static synthetic fun durationMillis$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
+	public final synthetic fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun flushAsync ()V
+	public final fun flushAsync (Lcom/quonfig/sdk/QuonfigCompletionCallback;)V
+	public static synthetic fun flushAsync$default (Lcom/quonfig/sdk/Quonfig;Lcom/quonfig/sdk/QuonfigCompletionCallback;ILjava/lang/Object;)V
 	public final fun getChanges ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getContext ()Lcom/quonfig/sdk/QuonfigContext;
 	public final fun getDouble (Ljava/lang/String;D)D
@@ -308,6 +312,7 @@ public abstract interface class com/quonfig/sdk/QuonfigMessageSupplier {
 public final class com/quonfig/sdk/QuonfigOptions {
 	public final fun getApiUrls ()Ljava/util/List;
 	public final fun getCollectContextMode ()Lcom/quonfig/sdk/CollectContextMode;
+	public final fun getCollectEvaluationSummaries ()Z
 	public final fun getCustomHeaders ()Lcom/quonfig/sdk/QuonfigHeadersProvider;
 	public final fun getDomain ()Ljava/lang/String;
 	public final fun getLogSink ()Lcom/quonfig/sdk/QuonfigLogSink;
@@ -316,6 +321,16 @@ public final class com/quonfig/sdk/QuonfigOptions {
 	public final synthetic fun getResourceTimeout-UwyO8pc ()J
 	public final fun getResourceTimeoutMillis ()J
 	public final fun getSdkKey ()Ljava/lang/String;
+	public final synthetic fun getTelemetryFlushInterval-UwyO8pc ()J
+	public final fun getTelemetryFlushIntervalMillis ()J
+	public final fun getTelemetryMaxEvaluationSummaries ()I
+	public final synthetic fun getTelemetryMaxRetainedAge-UwyO8pc ()J
+	public final fun getTelemetryMaxRetainedAgeMillis ()J
+	public final fun getTelemetryMaxRetainedBatches ()I
+	public final fun getTelemetryMaxRetainedBytes ()I
+	public final synthetic fun getTelemetryTimeout-UwyO8pc ()J
+	public final fun getTelemetryTimeoutMillis ()J
+	public final fun getTelemetryUrl ()Ljava/lang/String;
 }
 
 public final class com/quonfig/sdk/QuonfigOptions$Builder {
@@ -323,6 +338,7 @@ public final class com/quonfig/sdk/QuonfigOptions$Builder {
 	public final fun apiUrls (Ljava/util/List;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun build ()Lcom/quonfig/sdk/QuonfigOptions;
 	public final fun collectContextMode (Lcom/quonfig/sdk/CollectContextMode;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun collectEvaluationSummaries (Z)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun customHeaders (Lcom/quonfig/sdk/QuonfigHeadersProvider;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun domain (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun logSink (Lcom/quonfig/sdk/QuonfigLogSink;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
@@ -332,6 +348,16 @@ public final class com/quonfig/sdk/QuonfigOptions$Builder {
 	public final fun requestTimeoutMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final synthetic fun resourceTimeout-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 	public final fun resourceTimeoutMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun telemetryFlushInterval-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryFlushIntervalMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryMaxEvaluationSummaries (I)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun telemetryMaxRetainedAge-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryMaxRetainedAgeMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryMaxRetainedBatches (I)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryMaxRetainedBytes (I)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun telemetryTimeout-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryTimeoutMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun telemetryUrl (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 }
 
 public abstract interface class com/quonfig/sdk/QuonfigReadyCallback {
