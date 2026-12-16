@@ -128,7 +128,7 @@ public class JavaInteropTest {
         assertNull(error.get());
         handle.cancel();
         assertEquals("u2", ((ContextValue.Str) q.getContext().getContexts().get("user").get("key")).getValue());
-        assertTrue(q.getChanges().getValue() >= before);
+        assertTrue("the switch to u2 changed the values", q.getChanges().getValue() > before);
 
         q.shutdownAsync();
         q.shutdownAsync(null);

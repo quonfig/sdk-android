@@ -336,7 +336,8 @@ internal class Loader(
         headers["Authorization"] = authHeaderValue(sdkKey)
         headers["User-Agent"] = userAgent
         headers["Accept"] = "application/json"
-        // Applied before If-None-Match so the SDK's own header always wins.
+        // Custom headers can replace the three above (sdk-swift parity), but are
+        // applied before If-None-Match so the SDK's ETag header always wins.
         headers.putAll(customHeaders())
         val cached = synchronized(cache) { cache[url] }
         if (cached != null) headers["If-None-Match"] = cached.etag

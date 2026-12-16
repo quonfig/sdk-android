@@ -53,7 +53,11 @@ public class QuonfigOptions internal constructor(
     /** [resourceTimeout] in milliseconds (Java). */
     public val resourceTimeoutMillis: Long get() = resourceTimeout.inWholeMilliseconds
 
-    /** Extra headers, called for every request. Default: none. */
+    /**
+     * Extra headers, called for every request. Default: none. As in sdk-swift,
+     * a header here replaces the SDK's `Authorization`, `User-Agent` or `Accept`
+     * of the same name; `If-None-Match` is always the SDK's.
+     */
     public val customHeaders: QuonfigHeadersProvider = builder.customHeaders
 
     /** Fluent builder. */
