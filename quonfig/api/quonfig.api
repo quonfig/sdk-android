@@ -143,6 +143,7 @@ public final class com/quonfig/sdk/OnInitFailure : java/lang/Enum {
 }
 
 public final class com/quonfig/sdk/Quonfig {
+	public static final field Companion Lcom/quonfig/sdk/Quonfig$Companion;
 	public final fun details (Ljava/lang/String;)Lcom/quonfig/sdk/EvaluationDetails;
 	public final fun details (Ljava/lang/String;Lcom/quonfig/sdk/QuonfigValueType;)Lcom/quonfig/sdk/EvaluationDetails;
 	public final synthetic fun duration-JjQYPqc (Ljava/lang/String;JZ)J
@@ -163,6 +164,9 @@ public final class com/quonfig/sdk/Quonfig {
 	public final fun getInt (Ljava/lang/String;JZ)J
 	public static synthetic fun getInt$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
 	public final fun getSource ()Lcom/quonfig/sdk/QuonfigConfigSource;
+	public static final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
+	public static final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;Lcom/quonfig/sdk/OnInitFailure;)Lcom/quonfig/sdk/QuonfigCancellable;
+	public static final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;Lcom/quonfig/sdk/OnInitFailure;J)Lcom/quonfig/sdk/QuonfigCancellable;
 	public final fun isEnabled (Ljava/lang/String;)Z
 	public final fun isEnabled (Ljava/lang/String;Z)Z
 	public static synthetic fun isEnabled$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;ZILjava/lang/Object;)Z
@@ -185,6 +189,15 @@ public final class com/quonfig/sdk/Quonfig {
 	public final fun updateContextAsync (Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigCompletionCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
 	public final synthetic fun waitForReady (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun waitForReadyAsync (Lcom/quonfig/sdk/QuonfigReadyCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
+}
+
+public final class com/quonfig/sdk/Quonfig$Companion {
+	public final synthetic fun initialize-HOFDmpg (Landroid/content/Context;Ljava/lang/String;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/OnInitFailure;JLcom/quonfig/sdk/ContextFingerprintFn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun initialize-HOFDmpg$default (Lcom/quonfig/sdk/Quonfig$Companion;Landroid/content/Context;Ljava/lang/String;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/OnInitFailure;JLcom/quonfig/sdk/ContextFingerprintFn;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;)Lcom/quonfig/sdk/QuonfigCancellable;
+	public final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;Lcom/quonfig/sdk/OnInitFailure;)Lcom/quonfig/sdk/QuonfigCancellable;
+	public final fun initializeAsync (Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;Lcom/quonfig/sdk/OnInitFailure;J)Lcom/quonfig/sdk/QuonfigCancellable;
+	public static synthetic fun initializeAsync$default (Lcom/quonfig/sdk/Quonfig$Companion;Landroid/content/Context;Lcom/quonfig/sdk/QuonfigOptions;Lcom/quonfig/sdk/QuonfigContext;Lcom/quonfig/sdk/QuonfigInitCallback;Lcom/quonfig/sdk/OnInitFailure;JILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigCancellable;
 }
 
 public abstract interface class com/quonfig/sdk/QuonfigCancellable {
@@ -240,6 +253,10 @@ public final class com/quonfig/sdk/QuonfigContext$Builder {
 
 public abstract interface class com/quonfig/sdk/QuonfigHeadersProvider {
 	public abstract fun headers ()Ljava/util/Map;
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigInitCallback {
+	public abstract fun onResult (Lcom/quonfig/sdk/Quonfig;Lcom/quonfig/sdk/QuonfigInitException;)V
 }
 
 public abstract class com/quonfig/sdk/QuonfigInitException : java/lang/Exception {

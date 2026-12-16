@@ -1,5 +1,6 @@
 package com.quonfig.sdk
 
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -43,9 +45,9 @@ import kotlin.time.Duration.Companion.seconds
  * Callbacks (change listeners and the `*Async` twins of the suspend
  * functions) run on the main thread, in order.
  *
- * The public `initialize` entry point (it needs an Android `Context` for the
- * disk cache and lifecycle) arrives with those providers; until then the
- * client is assembled through the internal `make` seam.
+ * Create one with [initialize] (Kotlin) or [initializeAsync] (Java). The
+ * last-known-good cache and the telemetry queue live under the app's
+ * `noBackupFilesDir`; polling pauses while the app is in the background.
  */
 public class Quonfig internal constructor(
     private val options: QuonfigOptions,
@@ -63,6 +65,9 @@ public class Quonfig internal constructor(
     dispatcher: CoroutineContext,
     private val telemetry: TelemetryReporter?,
 ) {
+    /** Foreground/background handling; null without a lifecycle provider (tests, a secondary process). */
+    @Volatile private var lifecycle: LifecycleCoordinator? = null
+
     private val envKey: String = envKey(options)
     private val isShutdown = AtomicBoolean(false)
 
@@ -345,6 +350,7 @@ public class Quonfig internal constructor(
     @JvmSynthetic
     public suspend fun shutdown() {
         if (!isShutdown.compareAndSet(false, true)) return
+        lifecycle?.stop()
         poller.stop()
         failPendingSwitch()
         telemetry?.let { t ->
@@ -741,11 +747,127 @@ public class Quonfig internal constructor(
         )
     }
 
-    internal companion object {
-        val DEFAULT_INIT_TIMEOUT: Duration = 5.seconds
+    public companion object {
+        internal val DEFAULT_INIT_TIMEOUT: Duration = 5.seconds
+
+        /**
+         * Create a client and wait for its first config (plan section 8).
+         *
+         * [context] may be any Context; the application context is taken from
+         * it. The key comes from [options] when given, else [sdkKey]. Under
+         * the default [OnInitFailure.FAIL], no config within [initTimeout] (and
+         * no cached copy) throws [QuonfigInitException] and returns no client.
+         * Never waits on the main thread, but do not `runBlocking` it there:
+         * launch it from a coroutine (for example
+         * `ProcessLifecycleOwner.get().lifecycleScope`).
+         *
+         * Initialize in one process only. In a secondary process (`:sync`)
+         * the client works but does not follow the app lifecycle.
+         */
+        @JvmSynthetic
+        public suspend fun initialize(
+            context: Context,
+            sdkKey: String? = null,
+            quonfigContext: QuonfigContext,
+            options: QuonfigOptions? = null,
+            onInitFailure: OnInitFailure = OnInitFailure.FAIL,
+            initTimeout: Duration = DEFAULT_INIT_TIMEOUT,
+            fingerprint: ContextFingerprintFn = ContextFingerprintFn.DEFAULT,
+        ): Quonfig {
+            val opts = options ?: QuonfigOptions.Builder(sdkKey ?: "").build()
+            if (opts.sdkKey.isBlank()) throw QuonfigInitException.MissingSdkKey()
+            val log = opts.logSink ?: AndroidLogSink
+            val app = context.applicationContext ?: context
+            val (baseDir, processName) = withContext(Dispatchers.IO) { app.noBackupFilesDir to ProcessInfo.currentName() }
+            val main = ProcessInfo.isMainProcess(app, processName)
+            if (!main) {
+                emitSafely(
+                    log,
+                    QuonfigLogLevel.INFO,
+                    "[quonfig] running outside the app's main process: the client does not follow the app" +
+                        " lifecycle here (polling runs continuously). Initialize Quonfig in one process.",
+                )
+            }
+            return make(
+                options = opts,
+                context = quonfigContext,
+                loader = loaderFor(opts, quonfigContext),
+                persistence = FilePersistenceStore(baseDir, opts.logSink),
+                onInitFailure = onInitFailure,
+                initTimeout = initTimeout,
+                fingerprint = fingerprint,
+                telemetry =
+                    TelemetryReporter.create(
+                        opts,
+                        baseDir,
+                        opts.logSink,
+                        TelemetryReporter.processTag(
+                            processName ?: app.packageName,
+                        ),
+                    ),
+                lifecycle = if (main) ProcessLifecycleProvider() else null,
+            )
+        }
+
+        /**
+         * [initialize] for Java. [callback] runs on the main thread with the
+         * client, or with the [QuonfigInitException]. Cancelling skips the
+         * callback (a client created after the cancel is shut down) and ends a
+         * [OnInitFailure.WAIT] init.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun initializeAsync(
+            context: Context,
+            options: QuonfigOptions,
+            quonfigContext: QuonfigContext,
+            callback: QuonfigInitCallback,
+            onInitFailure: OnInitFailure = OnInitFailure.FAIL,
+            initTimeoutMillis: Long = DEFAULT_INIT_TIMEOUT.inWholeMilliseconds,
+        ): QuonfigCancellable {
+            val cancelled = AtomicBoolean(false)
+            val log = options.logSink ?: AndroidLogSink
+            val job =
+                CoroutineScope(Dispatchers.Default + SupervisorJob()).launch {
+                    val (client, error) =
+                        try {
+                            initialize(
+                                context,
+                                quonfigContext = quonfigContext,
+                                options = options,
+                                onInitFailure = onInitFailure,
+                                initTimeout = initTimeoutMillis.milliseconds,
+                            ) to null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: QuonfigInitException) {
+                            null to e
+                        } catch (e: Exception) {
+                            emitSafely(log, QuonfigLogLevel.ERROR, "[quonfig] init failed unexpectedly: ${e.javaClass.simpleName}")
+                            null to (QuonfigInitException.Unavailable().apply { initCause(e) })
+                        }
+                    MainThreadExecutor.execute {
+                        if (cancelled.get()) {
+                            client?.shutdownAsync()
+                        } else {
+                            try {
+                                callback.onResult(client, error)
+                            } catch (e: VirtualMachineError) {
+                                throw e
+                            } catch (e: Throwable) {
+                                emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] a callback threw ${e.javaClass.name}")
+                            }
+                        }
+                    }
+                }
+            return QuonfigCancellable {
+                cancelled.set(true)
+                job.cancel()
+            }
+        }
 
         /** A [Loader] for [context] with the transport options of [options] (the connect timeout is the request timeout, K6). */
-        fun loaderFor(
+        internal fun loaderFor(
             options: QuonfigOptions,
             context: QuonfigContext,
             client: HttpClient =
@@ -766,7 +888,7 @@ public class Quonfig internal constructor(
             )
 
         /** A per-(key, domain) cache namespace, hashed so the SDK key never lands on disk in clear text. */
-        fun envKey(options: QuonfigOptions): String = sha256Hex("${options.sdkKey}|${options.domain}".toByteArray(Charsets.UTF_8))
+        internal fun envKey(options: QuonfigOptions): String = sha256Hex("${options.sdkKey}|${options.domain}".toByteArray(Charsets.UTF_8))
 
         /**
          * The injectable assembly seam (sdk-swift `make`): builds the client from
@@ -776,7 +898,7 @@ public class Quonfig internal constructor(
          * on [coroutineContext] under a child supervisor job. [telemetry], when
          * given, records exposed reads and runs its flush loop in that scope.
          */
-        suspend fun make(
+        internal suspend fun make(
             options: QuonfigOptions,
             context: QuonfigContext,
             loader: Loader,
@@ -792,6 +914,7 @@ public class Quonfig internal constructor(
             ioContext: CoroutineContext = Dispatchers.IO,
             callbackExecutor: Executor = MainThreadExecutor,
             telemetry: TelemetryReporter? = null,
+            lifecycle: LifecycleProvider? = null,
         ): Quonfig {
             if (options.sdkKey.isBlank()) throw QuonfigInitException.MissingSdkKey()
             val log = options.logSink ?: AndroidLogSink
@@ -860,9 +983,26 @@ public class Quonfig internal constructor(
                 client.abandon()
                 throw e
             }
-            // Foreground at launch until the lifecycle provider (plan section 9) drives start/stop.
+            // Foreground at launch (sdk-swift); the lifecycle then drives start/stop.
             client.poller.start(options.pollInterval)
             telemetry?.start(scope, ioContext)
+            if (lifecycle != null) {
+                val coordinator =
+                    LifecycleCoordinator(
+                        provider = lifecycle,
+                        poller = client.poller,
+                        pollInterval = options.pollInterval,
+                        scope = scope,
+                        log = log,
+                        onBackground = { telemetry?.let { t -> withContext(ioContext) { t.flushOnBackground() } } },
+                        pauseBackgroundWork = { telemetry?.pause() },
+                        resumeBackgroundWork = { telemetry?.start(scope, ioContext) },
+                    )
+                client.lifecycle = coordinator
+                coordinator.start()
+                // A shutdown that raced the assignment would have missed it.
+                if (client.isShutdown.get()) coordinator.stop()
+            }
             return client
         }
     }

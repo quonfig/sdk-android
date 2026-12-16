@@ -124,26 +124,39 @@ internal interface TelemetryQueueStore {
     /** Every stored batch, oldest first. */
     fun load(): List<StoredTelemetryBatch>
 
+    /**
+     * Store [body] under [id] with create-new semantics. False when [id] is
+     * already taken (the caller picks the next sequence); a storage error is
+     * swallowed and counts as stored (the batch is still in memory).
+     */
     fun save(
         id: String,
         body: ByteArray,
-    )
+    ): Boolean
 
     fun remove(id: String)
 }
 
 /**
- * One file per batch, `<createdAt ms>-<seq>-<nonce>.json`, holding the exact
- * POST body. Written to a temp file and renamed, so a reader never sees half a
- * batch; the random nonce keeps two processes from colliding on a name.
- * Failures are swallowed: telemetry must never break the host app.
+ * One file per batch, `<createdAt ms>-<process tag>-<seq>.json`, holding the
+ * exact POST body (plan section 9, "Multi-process apps"). The process tag
+ * keeps two processes of one app from colliding on a sequence number, and a
+ * name is claimed with create-new semantics (the temp file is created
+ * exclusively, and an existing batch is never replaced), so a restarted
+ * process never overwrites a batch an earlier run left. Written to the temp
+ * file and renamed, so a reader never sees half a batch. Failures are
+ * swallowed: telemetry must never break the host app.
  */
 internal class FileTelemetryQueueStore(
     val directory: File,
 ) : TelemetryQueueStore {
     override fun load(): List<StoredTelemetryBatch> {
-        // A crash between write and rename leaves a temp file; it is never a valid batch.
-        directory.listFiles { f -> f.isFile && f.name.endsWith(TEMP_EXTENSION) }?.forEach { it.delete() }
+        // A crash between write and rename leaves a temp file; it is never a valid
+        // batch. A fresh one may be another process mid-write, so only stale ones go.
+        val staleBefore = System.currentTimeMillis() - STALE_TEMP_MS
+        directory
+            .listFiles { f -> f.isFile && f.name.endsWith(TEMP_EXTENSION) && f.lastModified() < staleBefore }
+            ?.forEach { it.delete() }
         val files = directory.listFiles { f -> f.isFile && f.name.endsWith(EXTENSION) } ?: return emptyList()
         return files.sortedBy { it.name }.mapNotNull { f ->
             val id = f.name.removeSuffix(EXTENSION)
@@ -166,15 +179,26 @@ internal class FileTelemetryQueueStore(
     override fun save(
         id: String,
         body: ByteArray,
-    ) {
+    ): Boolean {
         try {
             directory.mkdirs()
+            val target = File(directory, id + EXTENSION)
             val tmp = File(directory, id + TEMP_EXTENSION)
-            tmp.writeBytes(body)
-            if (!tmp.renameTo(File(directory, id + EXTENSION))) tmp.delete()
+            // Claim the name: the temp file is created exclusively (O_EXCL).
+            if (target.exists() || !tmp.createNewFile()) return false
+            try {
+                tmp.writeBytes(body)
+                if (target.exists()) return false
+                // Best effort under D15 (one process): another process could still claim the
+                // name between the check and the rename. A failed rename takes the next name.
+                if (!tmp.renameTo(target)) return false
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
         } catch (e: Exception) {
             // Best effort: the batch is still in memory for this process.
         }
+        return true
     }
 
     override fun remove(id: String) {
@@ -185,10 +209,14 @@ internal class FileTelemetryQueueStore(
         const val EXTENSION: String = ".json"
         const val TEMP_EXTENSION: String = ".tmp"
 
+        /** A temp file older than this has no live writer left. */
+        const val STALE_TEMP_MS: Long = 60_000
+
         fun batchId(
             createdAt: Long,
+            processTag: String,
             sequence: Int,
-        ): String = "%015d-%08d-%s".format(Locale.ROOT, createdAt, sequence, UUID.randomUUID().toString().take(8))
+        ): String = "%015d-%s-%08d".format(Locale.ROOT, createdAt, processTag, sequence)
     }
 }
 
@@ -228,6 +256,8 @@ internal class TelemetryReporter(
     private val queueStore: TelemetryQueueStore?,
     private val logSink: QuonfigLogSink,
     private val now: () -> Long = { System.currentTimeMillis() },
+    /** Names this process's queue files ([processTag]); the main process and `:sync` never collide. */
+    private val processTag: String = DEFAULT_PROCESS_TAG,
 ) {
     private data class CounterKey(
         val key: String,
@@ -338,6 +368,15 @@ internal class TelemetryReporter(
         }
     }
 
+    /**
+     * Stop the loop without waiting (ON_STOP; plan section 9, D7). A tick in
+     * flight is cancelled and its batch stays queued. [start] resumes it.
+     */
+    fun pause() {
+        val job = synchronized(lock) { loop.also { loop = null } }
+        job?.cancel()
+    }
+
     /** Stop the loop and abort a POST in flight (the batch stays queued). Does not flush. */
     suspend fun stop() {
         val job = synchronized(lock) { loop.also { loop = null } }
@@ -375,10 +414,27 @@ internal class TelemetryReporter(
      * its current POST.
      */
     suspend fun finalFlush(budget: Duration = TelemetryPolicy.FINAL_FLUSH_BUDGET) {
+        flushWindowOnce(budget, close = true)
+    }
+
+    /**
+     * The flush on ON_STOP (plan section 9, sdk-swift `flushOnBackground`): the
+     * same disk-first, one-POST flush as [finalFlush], but the reporter keeps
+     * running. The OS may kill the process during the POST; the batch is
+     * already on disk and is sent on the next start.
+     */
+    suspend fun flushOnBackground(budget: Duration = TelemetryPolicy.FINAL_FLUSH_BUDGET) {
+        flushWindowOnce(budget, close = false)
+    }
+
+    private suspend fun flushWindowOnce(
+        budget: Duration,
+        close: Boolean,
+    ) {
         val batch =
             synchronized(lock) {
                 if (closed) return
-                closed = true
+                if (close) closed = true
                 if (disabled) return
                 val body = serializeWindow() ?: return
                 restoreIfNeeded()
@@ -445,18 +501,24 @@ internal class TelemetryReporter(
      */
     private fun append(body: ByteArray): RetainedBatch {
         val createdAt = now()
-        sequence++
-        val id = FileTelemetryQueueStore.batchId(createdAt, sequence)
         val oversize = body.size > policy.maxRetainedBytes
+        var id: String
+        var attempts = 0
+        while (true) {
+            sequence++
+            id = FileTelemetryQueueStore.batchId(createdAt, processTag, sequence)
+            if (oversize || queueStore == null) break
+            val stored =
+                try {
+                    queueStore.save(id, body)
+                } catch (e: Exception) {
+                    true // Best effort.
+                }
+            // A taken name belongs to a batch an earlier run left: take the next sequence.
+            if (stored || ++attempts >= MAX_NAME_ATTEMPTS) break
+        }
         val batch = RetainedBatch(id, body, createdAt, oversize)
         queue.add(batch)
-        if (!oversize) {
-            try {
-                queueStore?.save(id, body)
-            } catch (e: Exception) {
-                // Best effort.
-            }
-        }
         while (true) {
             val retained = queue.filter { !it.oversize }
             if (retained.size <= policy.maxRetainedBatches && retained.sumOf { it.body.size } <= policy.maxRetainedBytes) break
@@ -782,6 +844,7 @@ internal class TelemetryReporter(
             options: QuonfigOptions,
             baseDir: File,
             logSink: QuonfigLogSink?,
+            processTag: String = DEFAULT_PROCESS_TAG,
         ): TelemetryReporter? {
             if (!options.collectEvaluationSummaries) return null
             val policy = TelemetryPolicy.from(options)
@@ -798,8 +861,18 @@ internal class TelemetryReporter(
                 policy = policy,
                 queueStore = FileTelemetryQueueStore(queueDirectory(baseDir, options)),
                 logSink = logSink ?: AndroidLogSink,
+                processTag = processTag,
             )
         }
+
+        /** The tag of a process whose name is unknown (tests, or no name could be read). */
+        const val DEFAULT_PROCESS_TAG: String = "00000000"
+
+        /** How many sequence numbers a new batch tries before it stays in memory only. */
+        const val MAX_NAME_ATTEMPTS: Int = 8
+
+        /** An 8-hex tag for [processName], so queue file names never carry the package name. */
+        fun processTag(processName: String): String = sha256Hex(processName.toByteArray(Charsets.UTF_8)).take(8)
 
         /** `<telemetry base>/api/v1/telemetry/` (trailing slash, as sdk-swift and sdk-javascript). */
         fun endpoint(options: QuonfigOptions): String = resolveTelemetryUrl(options.domain, options.telemetryUrl) + "/api/v1/telemetry/"

@@ -133,4 +133,23 @@ public class JavaInteropTest {
         q.shutdownAsync();
         q.shutdownAsync(null);
     }
+
+    /**
+     * Compiled, not run: the Java entry point needs an Android Context, which
+     * the JVM tests do not have (the emulator smoke test runs it).
+     */
+    @SuppressWarnings("unused")
+    private static QuonfigCancellable initializeFromJava(android.content.Context appContext) {
+        QuonfigOptions options = new QuonfigOptions.Builder("qf_pk_x").build();
+        QuonfigCancellable a = Quonfig.initializeAsync(appContext, options, context(), (client, error) -> {
+            if (client != null) {
+                client.isEnabled("checkout");
+            } else if (error instanceof QuonfigInitException.Timeout) {
+                error.getMessage();
+            }
+        });
+        a.cancel();
+        return Quonfig.initializeAsync(
+                appContext, options, context(), (client, error) -> {}, OnInitFailure.CONTINUE, 2_000L);
+    }
 }
