@@ -21,7 +21,9 @@ gitignored `local.properties` at your SDK, or set `ANDROID_HOME`.
   (`pollInterval`). When the app goes to the background (the process
   lifecycle's ON_STOP) polling stops and the pending evaluation summaries are
   sent once. When it comes back it refetches at once and polling restarts.
-  Nothing runs in the background.
+  Nothing runs in the background: a process started in the background (a
+  receiver, WorkManager or a push message) does not poll or send telemetry
+  until an Activity starts.
 - The last values for each context (up to 10) are kept under the app's
   `noBackupFilesDir`, so a cold start serves them before the network answers.
   That directory is never included in Auto Backup, so a restored device does

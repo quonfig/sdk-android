@@ -31,6 +31,12 @@ internal interface LifecycleListener {
     fun onForeground()
 
     fun onBackground()
+
+    /**
+     * The observer is registered; [state] is read on the main thread right after
+     * `addObserver`, which replays ON_START (if started) but never ON_STOP.
+     */
+    fun onRegistered(state: ProcessLifecycleState)
 }
 
 /**
@@ -71,7 +77,12 @@ internal class ProcessLifecycleProvider : LifecycleProvider {
                 override fun onStop(owner: LifecycleOwner) = listener.onBackground()
             }
         val closed = AtomicBoolean(false)
-        mainHandler.post { if (!closed.get()) lifecycle.addObserver(observer) }
+        mainHandler.post {
+            if (!closed.get()) {
+                lifecycle.addObserver(observer)
+                listener.onRegistered(state)
+            }
+        }
         return AutoCloseable {
             if (closed.compareAndSet(false, true)) mainHandler.post { lifecycle.removeObserver(observer) }
         }
@@ -85,8 +96,13 @@ internal class ProcessLifecycleProvider : LifecycleProvider {
  * - ON_START (foreground): one immediate refetch, then the poll restarts.
  *   Registering while already started does not refetch: the first config is
  *   init's job.
- * - ON_STOP (background): polling stops at once, then [onBackground] runs the
- *   telemetry flush in the client's [scope]. No background polling (D7).
+ * - ON_STOP (background): polling and the telemetry loop
+ *   ([pauseBackgroundWork]) stop at once, then [onBackground] runs the
+ *   telemetry flush in the client's [scope]. No background work (D7).
+ * - Registered while CREATED (a process woken in the background by a
+ *   receiver or WorkManager, or one that left the foreground before the
+ *   observer was added): polling and the telemetry loop stop, with no flush.
+ *   ON_START (foreground) restarts both ([resumeBackgroundWork]).
  * - Every event bumps an epoch, so a stale foreground cannot restart polling
  *   after a later background or [stop].
  * - If the lifecycle is still INITIALIZED [stuckCheckDelay] after [start]
@@ -101,6 +117,8 @@ internal class LifecycleCoordinator(
     private val scope: CoroutineScope,
     private val log: QuonfigLogSink,
     private val onBackground: suspend () -> Unit,
+    private val pauseBackgroundWork: () -> Unit = {},
+    private val resumeBackgroundWork: () -> Unit = {},
     private val stuckCheckDelay: Duration = STUCK_CHECK_DELAY,
 ) : LifecycleListener {
     private val lock = Any()
@@ -170,6 +188,7 @@ internal class LifecycleCoordinator(
                 foreground = true
                 ++epoch
             }
+        resumeBackgroundWork()
         scope.launch {
             poller.refreshNow()
             synchronized(lock) { if (started && epoch == e) poller.start(pollInterval) }
@@ -184,8 +203,20 @@ internal class LifecycleCoordinator(
             epoch++
             // Stop first: the seconds before the process freezes are not spent polling.
             poller.stop()
+            pauseBackgroundWork()
         }
         scope.launch { onBackground.invoke() }
+    }
+
+    override fun onRegistered(state: ProcessLifecycleState) {
+        if (state != ProcessLifecycleState.CREATED) return
+        synchronized(lock) {
+            if (!started) return
+            foreground = false
+            epoch++
+            poller.stop()
+            pauseBackgroundWork()
+        }
     }
 
     private suspend fun checkStuck() {

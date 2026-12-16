@@ -189,7 +189,9 @@ internal class FileTelemetryQueueStore(
             try {
                 tmp.writeBytes(body)
                 if (target.exists()) return false
-                tmp.renameTo(target)
+                // Best effort under D15 (one process): another process could still claim the
+                // name between the check and the rename. A failed rename takes the next name.
+                if (!tmp.renameTo(target)) return false
             } finally {
                 if (tmp.exists()) tmp.delete()
             }
@@ -364,6 +366,15 @@ internal class TelemetryReporter(
                     }
                 }
         }
+    }
+
+    /**
+     * Stop the loop without waiting (ON_STOP; plan section 9, D7). A tick in
+     * flight is cancelled and its batch stays queued. [start] resumes it.
+     */
+    fun pause() {
+        val job = synchronized(lock) { loop.also { loop = null } }
+        job?.cancel()
     }
 
     /** Stop the loop and abort a POST in flight (the batch stays queued). Does not flush. */

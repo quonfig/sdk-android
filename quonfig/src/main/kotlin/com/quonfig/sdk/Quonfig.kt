@@ -995,6 +995,8 @@ public class Quonfig internal constructor(
                         scope = scope,
                         log = log,
                         onBackground = { telemetry?.let { t -> withContext(ioContext) { t.flushOnBackground() } } },
+                        pauseBackgroundWork = { telemetry?.pause() },
+                        resumeBackgroundWork = { telemetry?.start(scope, ioContext) },
                     )
                 client.lifecycle = coordinator
                 coordinator.start()

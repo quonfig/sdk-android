@@ -30,6 +30,10 @@ class LifecycleTest {
         @Volatile var flushes = 0
 
         @Volatile var gate: CompletableDeferred<Unit>? = null
+
+        @Volatile var pauses = 0
+
+        @Volatile var resumes = 0
     }
 
     private fun TestScope.rig(
@@ -48,6 +52,8 @@ class LifecycleTest {
                 scope = scope,
                 log = logs,
                 onBackground = { r.flushes++ },
+                pauseBackgroundWork = { r.pauses++ },
+                resumeBackgroundWork = { r.resumes++ },
             )
         r = Rig(provider, poller, coordinator, logs)
         // The client starts polling at init, assuming the foreground (sdk-swift).
@@ -116,12 +122,60 @@ class LifecycleTest {
             r.coordinator.start()
             testScheduler.runCurrent()
             assertEquals(0, r.poller.fetchCount)
-            // Polling still runs until the lifecycle says otherwise (sdk-swift assumes the foreground).
-            assertTrue(r.poller.isRunning)
+            // A process woken in the background (receiver, WorkManager) does not poll (D7).
+            assertFalse(r.poller.isRunning)
             r.provider.foreground()
             testScheduler.runCurrent()
             assertEquals(1, r.poller.fetchCount)
             assertTrue(r.poller.isRunning)
+        }
+
+    @Test
+    fun registeringInTheBackgroundStopsPollingWithoutAFlush() =
+        runTest {
+            val r = rig(ProcessLifecycleState.CREATED)
+            r.coordinator.start()
+            testScheduler.runCurrent()
+            assertFalse("no background polling (D7)", r.poller.isRunning)
+            assertEquals(0, r.flushes)
+            assertEquals(1, r.pauses)
+        }
+
+    @Test
+    fun goingToTheBackgroundBeforeTheObserverIsAddedStopsPolling() =
+        runTest {
+            val provider = FakeLifecycleProvider(ProcessLifecycleState.STARTED, deferRegistration = true)
+            val r = rig(provider = provider)
+            r.coordinator.start()
+            // The app leaves the foreground before the main thread adds the observer:
+            // addObserver replays ON_CREATE only, never ON_STOP.
+            provider.state = ProcessLifecycleState.CREATED
+            provider.register()
+            testScheduler.runCurrent()
+            assertFalse(r.poller.isRunning)
+            assertEquals(0, r.flushes)
+        }
+
+    @Test
+    fun anUninitializedLifecycleAtRegistrationKeepsPolling() =
+        runTest {
+            val r = rig(ProcessLifecycleState.INITIALIZED)
+            r.coordinator.start()
+            testScheduler.runCurrent()
+            assertTrue(r.poller.isRunning)
+            assertEquals(0, r.pauses)
+        }
+
+    @Test
+    fun backgroundPausesTelemetryAndForegroundResumesIt() =
+        runTest {
+            val r = rig()
+            r.coordinator.start()
+            r.provider.background()
+            assertEquals(1, r.pauses)
+            assertEquals(0, r.resumes)
+            r.provider.foreground()
+            assertEquals(1, r.resumes)
         }
 
     @Test
@@ -180,20 +234,33 @@ class LifecycleTest {
             val q = makeTestClient(routes, user("u1"), telemetry = f.reporter, lifecycle = provider)
             assertEquals(1, provider.observeCount)
             assertEquals("alice", q.string("who", "none"))
+            assertTrue(f.reporter.isRunning)
             provider.background()
             testScheduler.runCurrent()
             assertEquals(1, f.stub.postCount)
+            // The tick loop does not keep retrying from the background (D7).
+            assertFalse(f.reporter.isRunning)
+            provider.foreground()
+            testScheduler.runCurrent()
+            assertTrue(f.reporter.isRunning)
             q.shutdown()
             assertEquals(1, provider.closeCount)
         }
 }
 
-/** A [LifecycleProvider] the test drives; registering while STARTED delivers ON_START at once, as `addObserver` does. */
+/**
+ * A [LifecycleProvider] the test drives. Registration replays ON_START when
+ * STARTED, as `addObserver` does, then reports the state it registered in.
+ * With [deferRegistration] that happens on [register], like the main-thread post.
+ */
 internal class FakeLifecycleProvider(
     @Volatile override var state: ProcessLifecycleState = ProcessLifecycleState.STARTED,
     private val failObserve: Boolean = false,
+    private val deferRegistration: Boolean = false,
 ) : LifecycleProvider {
     @Volatile private var listener: LifecycleListener? = null
+
+    @Volatile private var pending: LifecycleListener? = null
 
     @Volatile var observeCount: Int = 0
 
@@ -202,12 +269,22 @@ internal class FakeLifecycleProvider(
     override fun observe(listener: LifecycleListener): AutoCloseable {
         if (failObserve) throw IllegalStateException("no lifecycle")
         observeCount++
-        this.listener = listener
-        if (state == ProcessLifecycleState.STARTED) listener.onForeground()
+        pending = listener
+        if (!deferRegistration) register()
         return AutoCloseable {
             closeCount++
+            pending = null
             this.listener = null
         }
+    }
+
+    fun register() {
+        val l = pending ?: return
+        pending = null
+        listener = l
+        val s = state
+        if (s == ProcessLifecycleState.STARTED) l.onForeground()
+        l.onRegistered(s)
     }
 
     fun foreground() {

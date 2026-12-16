@@ -79,6 +79,8 @@ internal class FilePersistenceStore(
         }
     }
 
+    // Holds the lock across file I/O and fsync, so load() and save() wait behind
+    // a slow disk write: call both off the main thread (the client uses ioContext).
     override fun save(
         envelope: EvalEnvelope,
         envKey: String,
