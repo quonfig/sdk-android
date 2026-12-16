@@ -2,7 +2,13 @@ package com.quonfig.sdk
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -70,6 +76,10 @@ internal class CoroutinePollScheduler(
  *   makes a stale tick do nothing. [stop] drops an armed follow-up.
  * - The fetch closure reads the current context itself; judging whether a
  *   result still belongs to the current context is the closure's job.
+ * - A context switch cancels the fetch in flight (its result belongs to the
+ *   old context), so the new context's fetch never waits behind a hung one.
+ *   This is stronger than sdk-swift, whose follow-up waits for the old fetch
+ *   (plan section 9, D11/N4).
  * - Auth-failure rule R1-R5: a poll cycle (a tick or a probe) the loader
  *   rejects as [AuthRejectedException] swaps the cadence for one probe every
  *   max(T in [150s, 300s], interval), logs one ERROR, and the first accepted
@@ -94,6 +104,7 @@ internal class Poller(
     private var pendingFollowUp = false
     private var authFailed = false
     private var fetches = 0
+    private var inFlight: Job? = null
 
     /** Whether a poll timer (or probe) is scheduled. */
     val isRunning: Boolean get() = synchronized(lock) { timer != null }
@@ -124,13 +135,25 @@ internal class Poller(
      * the refetch is its follow-up and this returns without waiting for it.
      */
     suspend fun updateContext() {
-        val gen =
-            synchronized(lock) {
-                val resume = interval
-                stopLocked()
-                if (resume != null) startLocked(resume)
-                generation
-            }
+        fetchForGeneration(beginContextSwitch())
+    }
+
+    /**
+     * The synchronous half of [updateContext]: restart the timer at the same
+     * interval and cancel the fetch in flight. Returns the generation to pass
+     * to [fetchForGeneration].
+     */
+    fun beginContextSwitch(): Long =
+        synchronized(lock) {
+            val resume = interval
+            stopLocked()
+            if (resume != null) startLocked(resume)
+            inFlight?.cancel()
+            generation
+        }
+
+    /** Fetch for [gen] (or arm the follow-up); nothing when a later switch, start or stop replaced it. */
+    suspend fun fetchForGeneration(gen: Long) {
         runFetch(gen, pollCycle = false)
     }
 
@@ -213,10 +236,13 @@ internal class Poller(
                 }
                 val line =
                     try {
-                        fetch()
+                        fetchCancellable()
                         synchronized(lock) { if (authFailed) exitAuthFailedLocked() else null }
                     } catch (e: CancellationException) {
-                        throw e
+                        // A context switch cancelled this fetch: go on to the follow-up it armed.
+                        // Anything else (shutdown, the caller cancelled) ends the loop.
+                        if (!currentCoroutineContext().isActive) throw e
+                        null
                     } catch (e: Exception) {
                         // A failed poll is non-fatal: the store keeps serving and the timer keeps running.
                         synchronized(lock) {
@@ -247,6 +273,18 @@ internal class Poller(
             if (!finished) synchronized(lock) { fetching = false }
         }
     }
+
+    /** Runs [fetch] as a child job a context switch can cancel without cancelling this loop. */
+    private suspend fun fetchCancellable() =
+        coroutineScope {
+            val job = async(start = CoroutineStart.LAZY) { fetch() }
+            synchronized(lock) { inFlight = job }
+            try {
+                job.await()
+            } finally {
+                synchronized(lock) { if (inFlight === job) inFlight = null }
+            }
+        }
 
     private fun enterAuthFailedLocked(rejected: AuthRejectedException): Pair<QuonfigLogLevel, String> {
         authFailed = true

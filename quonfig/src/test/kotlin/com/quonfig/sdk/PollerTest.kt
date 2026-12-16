@@ -3,6 +3,7 @@ package com.quonfig.sdk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -150,6 +151,25 @@ class PollerTest {
             assertEquals("the new context's fetch runs after the in-flight one lands", 2, rec.count.get())
             assertTrue("updateContext resumes the timer", poller.isRunning)
             assertEquals(1, scheduler.live.size)
+        }
+
+    @Test
+    fun updateContextCancelsAHungFetchSoTheNewContextDoesNotWaitForIt() =
+        runTest {
+            val calls = AtomicInteger()
+            val poller =
+                Poller({
+                    if (calls.incrementAndGet() == 1) awaitCancellation()
+                }, ManualPollScheduler())
+            val hung = async { poller.refreshNow() }
+            runCurrent()
+            assertTrue(poller.isFetching)
+            val switched = async { poller.updateContext() }
+            runCurrent()
+            assertTrue("the hung fetch was abandoned", hung.isCompleted)
+            assertTrue(switched.isCompleted)
+            assertEquals("the new context's fetch ran", 2, calls.get())
+            assertFalse(poller.isFetching)
         }
 
     @Test

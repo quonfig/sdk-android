@@ -222,8 +222,10 @@ internal class Loader(
      * @throws AuthRejectedException when the primary answered auth-class and no leg accepted.
      * @throws LoaderException.AllUrlsFailed when every leg failed otherwise.
      */
-    suspend fun loadForCurrentContext(): ContextLoad {
-        val ctx = context
+    suspend fun loadForCurrentContext(): ContextLoad = loadFor(context)
+
+    /** One hedged cycle for [ctx], which the caller read from [context] (see [loadForCurrentContext]). */
+    suspend fun loadFor(ctx: QuonfigContext): ContextLoad {
         val urls = apiUrls
         cycleHadFastFailure = false
         val failures = ArrayList<Failure>()
