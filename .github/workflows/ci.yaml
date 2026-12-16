@@ -45,10 +45,11 @@ jobs:
 
       # ubuntu-latest ships the Android SDK (ANDROID_HOME); AGP installs any
       # missing platform or build-tools on demand.
-      # :sample:assembleRelease joins this command once the sample app exists (qfg-lt5cr.7).
+      # :sample:assembleRelease is the minified (R8 full mode) sample app; the
+      # emulator job runs it (plan sections 11 and 13).
       - name: Format, API check, unit tests, lint, release build
         working-directory: sdk-kotlin
-        run: ./gradlew spotlessCheck apiCheck :quonfig:testDebugUnitTest :quonfig:lintDebug assembleRelease --stacktrace
+        run: ./gradlew spotlessCheck apiCheck :quonfig:testDebugUnitTest :sample:testDebugUnitTest :quonfig:lintDebug assembleRelease :sample:assembleRelease --stacktrace
 
       - name: Upload test and lint reports
         if: failure()
@@ -58,6 +59,8 @@ jobs:
           path: |
             sdk-kotlin/quonfig/build/reports/
             sdk-kotlin/quonfig/build/test-results/
+            sdk-kotlin/sample/build/reports/
+            sdk-kotlin/sample/build/test-results/
           if-no-files-found: ignore
 
   emulator:
@@ -96,9 +99,9 @@ jobs:
 
       # Build the test APKs before the emulator boots, so the boot timeout is
       # not spent compiling.
-      - name: Assemble debug and androidTest APKs
+      - name: Assemble debug and androidTest APKs and the minified sample
         working-directory: sdk-kotlin
-        run: ./gradlew :quonfig:assembleDebugAndroidTest --stacktrace
+        run: ./gradlew :quonfig:assembleDebugAndroidTest :sample:assembleRelease --stacktrace
 
       - name: AVD cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -134,7 +137,11 @@ jobs:
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
           working-directory: sdk-kotlin
-          script: ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace || (echo "::warning::instrumented tests failed once; retrying" && ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace)
+          # Line 2: install the minified (R8) sample release build and wait for its
+          # self-check, which proves the SDK needs no consumer keep rules.
+          script: |
+            ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace || (echo "::warning::instrumented tests failed once; retrying" && ./gradlew :quonfig:connectedDebugAndroidTest --stacktrace)
+            sample/scripts/minified-smoke.sh
 
       - name: Upload instrumented test reports
         if: failure()

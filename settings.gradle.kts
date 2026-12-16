@@ -17,3 +17,6 @@ dependencyResolutionManagement {
 rootProject.name = "sdk-kotlin"
 
 include(":quonfig")
+
+// Sample app (plan section 13). Not published.
+include(":sample")
