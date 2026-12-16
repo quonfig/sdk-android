@@ -1,5 +1,7 @@
 package com.quonfig.sdk
 
+import java.util.Collections
+
 /**
  * A scalar context attribute value. Quonfig contexts are flat per context type:
  * only scalars and string lists match operators. Mirrors sdk-swift `ContextValue`.
@@ -65,9 +67,23 @@ public sealed interface ContextValue {
 public class QuonfigContext(
     contexts: Map<String, Map<String, ContextValue>>,
 ) {
-    /** Context type to attributes. A read-only copy. */
+    /**
+     * Context type to attributes. A deep, unmodifiable copy: Java callers that
+     * see `java.util.Map` get [UnsupportedOperationException] on mutation, and
+     * string lists are copied, so the fingerprint can never change after construction.
+     */
     public val contexts: Map<String, Map<String, ContextValue>> =
-        contexts.entries.associate { (type, attrs) -> type to attrs.toMap() }
+        Collections.unmodifiableMap(
+            contexts.entries.associate { (type, attrs) ->
+                type to
+                    Collections.unmodifiableMap(
+                        attrs.entries.associate { (k, v) ->
+                            k to
+                                (if (v is ContextValue.StrList) ContextValue.StrList(Collections.unmodifiableList(v.value.toList())) else v)
+                        },
+                    )
+            },
+        )
 
     override fun equals(other: Any?): Boolean = other is QuonfigContext && other.contexts == contexts
 
@@ -97,6 +113,14 @@ public class QuonfigContext(
             key: String,
             value: Long,
         ): Builder = putValue(type, key, ContextValue.IntV(value))
+
+        /** Set an integer attribute from a Kotlin `Int` (Java's `int` already widens to `long`). */
+        @JvmSynthetic
+        public fun put(
+            type: String,
+            key: String,
+            value: Int,
+        ): Builder = putValue(type, key, ContextValue.IntV(value.toLong()))
 
         /** Set a double attribute. */
         public fun put(
@@ -162,6 +186,15 @@ public class QuonfigContext(
             value: Long,
         ) {
             builder.put(type, key, value)
+        }
+
+        /** Set an integer attribute from a Kotlin `Int`. */
+        @JvmSynthetic
+        public fun put(
+            key: String,
+            value: Int,
+        ) {
+            builder.put(type, key, value.toLong())
         }
 
         /** Set a double attribute. */

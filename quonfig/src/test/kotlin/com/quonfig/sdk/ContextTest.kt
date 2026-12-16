@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
@@ -256,5 +257,41 @@ class ContextTest {
         outer["device"] = mapOf("os" to ContextValue.Str("x"))
         assertEquals(before, c.defaultFingerprint())
         assertEquals(setOf("user"), c.contexts.keys)
+    }
+
+    @Test
+    fun contextCopiesStrListValuesPassedDirectly() {
+        val list = mutableListOf("a")
+        val c = QuonfigContext(mapOf("user" to mapOf("groups" to ContextValue.StrList(list))))
+        val before = c.defaultFingerprint()
+        list.add("b")
+        assertEquals(before, c.defaultFingerprint())
+        assertEquals(ContextValue.StrList(listOf("a")), c.contexts["user"]!!["groups"])
+    }
+
+    @Test
+    fun contextsMapsRejectJavaStyleMutation() {
+        val c = QuonfigContext.Builder().put("user", "key", "u1").build()
+
+        @Suppress("UNCHECKED_CAST")
+        val outer = c.contexts as MutableMap<String, Map<String, ContextValue>>
+        assertThrows(UnsupportedOperationException::class.java) { outer["device"] = emptyMap() }
+        @Suppress("UNCHECKED_CAST")
+        val inner = c.contexts["user"] as MutableMap<String, ContextValue>
+        assertThrows(UnsupportedOperationException::class.java) { inner["key"] = ContextValue.Str("u2") }
+        assertEquals(ContextValue.Str("u1"), c.contexts["user"]!!["key"])
+    }
+
+    @Test
+    fun kotlinIntAttributesWidenToLong() {
+        val age: Int = 42
+        val c =
+            QuonfigContext
+                .Builder()
+                .context("user") { put("age", age) }
+                .put("user", "n", age)
+                .build()
+        assertEquals(ContextValue.IntV(42L), c.contexts["user"]!!["age"])
+        assertEquals(ContextValue.IntV(42L), c.contexts["user"]!!["n"])
     }
 }
