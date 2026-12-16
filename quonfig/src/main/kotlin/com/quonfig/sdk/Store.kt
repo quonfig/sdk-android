@@ -51,11 +51,12 @@ internal class Store(
     private var contextTag: String? = null
 
     /**
-     * Receives one call per EXPOSED read of a present key (telemetry). Null
-     * disables recording. Must not block.
+     * Receives one call per EXPOSED read of a present key (telemetry), with the
+     * wire value as delivered (its type names the telemetry `selectedValue`).
+     * Null disables recording. Must not block.
      */
     @Volatile
-    var exposureRecorder: ((String, EvaluationDetails) -> Unit)? = null
+    var exposureRecorder: ((String, EvaluationDetails, WireValue) -> Unit)? = null
 
     val isReady: Boolean get() = snapshot.get().ready
 
@@ -335,7 +336,7 @@ internal class Store(
             val coerced = coerce(ev.value)
             val details = if (coerced == null) successDetails(ev, null, EvaluationReason.ERROR) else successDetails(ev, coerced)
             try {
-                recorder(key, details)
+                recorder(key, details, ev.value)
             } catch (e: Exception) {
                 // Telemetry must never break a read.
             }

@@ -137,7 +137,7 @@ class LoggingTest {
         runTest {
             val q = client("WARN")
             val exposures = AtomicInteger()
-            q.storeForTesting.exposureRecorder = { _, _ -> exposures.incrementAndGet() }
+            q.storeForTesting.exposureRecorder = { _, _, _ -> exposures.incrementAndGet() }
             q.shouldLog(QuonfigLogLevel.INFO, loggerKey)
             assertEquals(0, exposures.get())
             q.shutdown()
