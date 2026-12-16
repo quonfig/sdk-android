@@ -126,6 +126,7 @@ internal fun TestScope.telemetryFixture(
     stub: TelemetryStub = TelemetryStub(),
     instanceHash: String = "test-instance",
     startLoop: Boolean = true,
+    processTag: String = TelemetryReporter.DEFAULT_PROCESS_TAG,
 ): TelemetryFixture {
     val logs = CapturingLogSink()
     val reporter =
@@ -139,6 +140,7 @@ internal fun TestScope.telemetryFixture(
             policy = policy,
             queueStore = FileTelemetryQueueStore(dir),
             logSink = logs,
+            processTag = processTag,
             now = { testScheduler.currentTime },
         )
     val store = storeWith(flagSetEvaluations(DEFAULT_SETS))

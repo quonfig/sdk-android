@@ -538,9 +538,13 @@ class TelemetryTransportTest {
         }
 
     @Test
-    fun leftoverTempFilesAreCleanedOnLoad() {
+    fun staleLeftoverTempFilesAreCleanedOnLoad() {
         val dir = tmp.newFolder()
-        java.io.File(dir, "000000000000001-00000001-deadbeef.tmp").writeText("{}")
+        // A crash between write and rename; old enough that no live writer still owns it.
+        java.io.File(dir, "000000000000001-deadbeef-00000001.tmp").apply {
+            writeText("{}")
+            setLastModified(System.currentTimeMillis() - 120_000)
+        }
         val store = FileTelemetryQueueStore(dir)
         assertTrue(store.load().isEmpty())
         assertEquals(0, dir.listFiles()!!.size)
