@@ -46,8 +46,13 @@ public class QuonfigOptions internal constructor(
         /**
          * Explicit API base URLs, in failover order. They replace the derived
          * primary and secondary; a single URL disables automatic failover.
+         * The list must not be empty.
          */
-        public fun apiUrls(urls: List<String>): Builder = apply { this.apiUrls = urls.toList() }
+        public fun apiUrls(urls: List<String>): Builder =
+            apply {
+                require(urls.isNotEmpty()) { "apiUrls must name at least one URL" }
+                this.apiUrls = urls.toList()
+            }
 
         /** Poll interval. Zero or negative disables polling. */
         @JvmSynthetic

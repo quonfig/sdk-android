@@ -128,9 +128,15 @@ internal class InitState(
         synchronized(lock) { currentSource = source }
     }
 
-    /** Init returned without a network config: log the heal when one lands. */
+    /**
+     * Init returned without a network config: log the heal when one lands. A
+     * no-op once a network config is served (an attempt still in flight at the
+     * deadline can land before init gets here).
+     */
     fun markDegraded() {
-        synchronized(lock) { degraded = true }
+        synchronized(lock) {
+            if (currentSource != QuonfigConfigSource.NETWORK) degraded = true
+        }
     }
 
     /** A current-context network result was applied. */

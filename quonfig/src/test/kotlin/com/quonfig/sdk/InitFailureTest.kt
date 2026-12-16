@@ -3,6 +3,7 @@ package com.quonfig.sdk
 import com.quonfig.sdk.ScriptedHttpClient.Step
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -16,6 +17,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -75,6 +77,7 @@ class InitFailureTest {
         backoff: (Int) -> Duration = { 10.milliseconds },
         urls: List<String> = listOf(primary),
         now: (() -> Long)? = null,
+        ioContext: CoroutineContext = EmptyCoroutineContext,
     ): Quonfig {
         val opts = options(urls, logs)
         val loader = Loader(sdkKey, ctx, urls, client = client, userAgent = "test", logSink = logs)
@@ -89,7 +92,7 @@ class InitFailureTest {
             now = now ?: { testScheduler.currentTime },
             coroutineContext = backgroundScope.coroutineContext,
             // The cache read stays on the test scheduler, so virtual time covers all of init.
-            ioContext = EmptyCoroutineContext,
+            ioContext = ioContext,
         )
     }
 
@@ -186,14 +189,80 @@ class InitFailureTest {
         }
 
     @Test
-    fun failThrowCancelsBackgroundWork() =
+    fun failThrowCancelsAnAttemptStillInFlight() =
         runTest {
-            val client = HandlerHttpClient { _, _ -> offline }
-            expectInitError<QuonfigInitException.Unavailable> { make(client, backoff = { 1.seconds }) }
-            val after = client.count
-            advanceTimeBy(120.seconds)
-            assertEquals("no attempts after the throw", after, client.count)
+            // The one attempt is still in flight at the deadline; it would land at 1s.
+            val client = HandlerHttpClient { _, _ -> slowOk(1.seconds) }
+            val persistence = InMemoryPersistence()
+            expectInitError<QuonfigInitException.Timeout> {
+                make(client, persistence = persistence, initTimeout = 300.milliseconds, backoff = { 1.seconds })
+            }
+            advanceTimeBy(5.seconds)
+            assertEquals("no attempt starts after the throw", 1, client.count)
+            assertTrue("the in-flight attempt must not land after the throw", persistence.entries.isEmpty())
         }
+
+    @Test
+    fun cacheSaveRunsOnTheIoContext() =
+        runTest {
+            val marker = ThreadLocal<String?>()
+            var savedOn: String? = "never saved"
+            val persistence =
+                object : PersistenceStore {
+                    override fun load(
+                        envKey: String,
+                        fingerprint: String,
+                    ): EvalEnvelope? = null
+
+                    override fun save(
+                        envelope: EvalEnvelope,
+                        envKey: String,
+                        fingerprint: String,
+                    ) {
+                        savedOn = marker.get()
+                    }
+                }
+            val opts = options()
+            val loader = Loader(sdkKey, ctx, listOf(primary), client = HandlerHttpClient { _, _ -> live }, userAgent = "test")
+            val q =
+                Quonfig.make(
+                    options = opts,
+                    context = ctx,
+                    loader = loader,
+                    persistence = persistence,
+                    now = { testScheduler.currentTime },
+                    coroutineContext = backgroundScope.coroutineContext,
+                    ioContext = marker.asContextElement("io"),
+                )
+            assertEquals("io", savedOn)
+            q.shutdown()
+        }
+
+    @Test
+    fun markDegradedAfterANetworkConfigLandedIsIgnored() {
+        // The init timeout fired while an attempt was in flight; the attempt
+        // landed before init marked the client degraded.
+        val logs = CapturingLogSink()
+        var t = 0L
+        val state = InitState({ t }, logs)
+        state.networkApplied("1")
+        state.markDegraded()
+        assertFalse(state.isDegraded)
+        t = 60_000
+        state.backgroundFailure("offline")
+        state.networkApplied("2")
+        assertEquals(logs.all(), 0, logs.lines.size)
+    }
+
+    @Test
+    fun emptyApiUrlsIsRejected() {
+        try {
+            QuonfigOptions.Builder(sdkKey).apiUrls(emptyList())
+            fail("expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            // expected
+        }
+    }
 
     @Test
     fun aCachedCopyCountsAsConfigUnderFail() =

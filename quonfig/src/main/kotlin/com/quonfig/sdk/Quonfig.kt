@@ -45,6 +45,7 @@ public class Quonfig internal constructor(
     pollScheduler: PollScheduler?,
     authProbeDelay: () -> Duration,
     private val log: QuonfigLogSink,
+    private val ioContext: CoroutineContext,
 ) {
     private val envKey: String = envKey(options)
     private val isShutdown = AtomicBoolean(false)
@@ -200,7 +201,9 @@ public class Quonfig internal constructor(
         if (!store.applyIfCurrent(result.envelope, fp)) return false
         initState.networkApplied(result.envelope.meta.version)
         try {
-            persistence?.save(result.envelope, envKey, fp)
+            persistence?.let { p -> withContext(ioContext) { p.save(result.envelope, envKey, fp) } }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emitSafely(log, QuonfigLogLevel.WARN, "[quonfig] could not save the config cache: ${e.javaClass.simpleName}")
         }
@@ -464,12 +467,6 @@ public class Quonfig internal constructor(
                 )
             }
 
-            val handler =
-                CoroutineExceptionHandler { _, e ->
-                    emitSafely(log, QuonfigLogLevel.ERROR, "[quonfig] internal error: ${e.javaClass.simpleName}")
-                }
-            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]) + handler)
-
             val envKey = envKey(options)
             val fp = fingerprint.fingerprint(context)
             store.setContextTag(fp)
@@ -491,8 +488,14 @@ public class Quonfig internal constructor(
                 initState.setSource(QuonfigConfigSource.CACHE)
             }
 
+            // Created after the cache read, so a caller cancelled during it leaves no child job behind.
+            val handler =
+                CoroutineExceptionHandler { _, e ->
+                    emitSafely(log, QuonfigLogLevel.ERROR, "[quonfig] internal error: ${e.javaClass.simpleName}")
+                }
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]) + handler)
             val client =
-                Quonfig(options, loader, store, persistence, fingerprint, initState, scope, pollScheduler, authProbeDelay, log)
+                Quonfig(options, loader, store, persistence, fingerprint, initState, scope, pollScheduler, authProbeDelay, log, ioContext)
             try {
                 client.awaitFirstConfig(onInitFailure, cached != null, initTimeout, initRetryBackoff, now)
             } catch (e: Throwable) {
