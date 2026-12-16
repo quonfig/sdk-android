@@ -9,6 +9,8 @@ import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.TreeMap
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration
@@ -63,6 +65,7 @@ internal class UrlConnectionHttpClient(
     private val connectTimeout: Duration = 10.seconds,
     private val readTimeout: Duration = 10.seconds,
     private val callTimeout: Duration = 30.seconds,
+    private val executor: Executor = Dispatchers.IO.asExecutor(),
 ) : HttpClient {
     override suspend fun execute(request: HttpRequest): HttpResponse =
         withTimeoutOrNull(callTimeout) { executeCancellable(request) } ?: throw CallTimeoutException(callTimeout)
@@ -72,16 +75,33 @@ internal class UrlConnectionHttpClient(
             val conn = URL(request.url).openConnection() as HttpURLConnection
             conn.requestMethod = request.method
             conn.useCaches = false
+            // api-delivery never redirects; following one would carry the Basic
+            // auth header (the SDK key) to the Location host. A 3xx fails the leg.
+            conn.instanceFollowRedirects = false
             conn.connectTimeout = connectTimeout.inWholeMilliseconds.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             conn.readTimeout = readTimeout.inWholeMilliseconds.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
             for ((name, value) in request.headers) conn.setRequestProperty(name, value)
-            val io = Dispatchers.IO.asExecutor()
+            val io = executor
+            // disconnect() on a connection that has not connected yet does
+            // nothing, and the queued disconnect can run before the blocking
+            // task. So the task checks this flag before and after connecting.
+            val cancelled = AtomicBoolean(false)
             // disconnect() can block on the connection's lock while the reading
             // thread holds it, so it runs off the cancelling thread.
-            cont.invokeOnCancellation { io.execute { disconnectQuietly(conn) } }
+            cont.invokeOnCancellation {
+                cancelled.set(true)
+                io.execute { disconnectQuietly(conn) }
+            }
             io.execute {
                 // A resume after cancellation is ignored by the continuation.
                 try {
+                    if (cancelled.get()) return@execute
+                    // connect() opens the socket only; the request goes out on responseCode.
+                    conn.connect()
+                    if (cancelled.get()) {
+                        disconnectQuietly(conn)
+                        return@execute
+                    }
                     cont.resume(perform(conn))
                 } catch (e: Throwable) {
                     disconnectQuietly(conn)
