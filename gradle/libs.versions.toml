@@ -1,0 +1,31 @@
+# Versions pinned per plan section 4 (project/plans/2026-12-15-sdk-kotlin.md).
+# Runtime deps are limited to kotlinx-coroutines-android and lifecycle-process;
+# anything else at runtime needs Jeff's OK.
+[versions]
+agp = "8.13.2"
+# Kotlin 2.2 compiler still accepts apiVersion/languageVersion 1.9 (D14 consumer floor).
+kotlin = "2.2.21"
+# 1.8.x is built against Kotlin 1.9 (D14 A); 1.10+ would force consumers onto Kotlin 2.x.
+coroutines = "1.8.1"
+lifecycle = "2.8.7"
+junit = "4.13.2"
+dokka = "2.0.0"
+spotless = "8.10.3"
+ktlint = "1.5.0"
+bcv = "0.16.3"
+# 0.30.x only: SonatypeHost.CENTRAL_PORTAL is the 0.30 API (dependabot ignores >= 0.31).
+vanniktech-publish = "0.30.0"
+
+[libraries]
+kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycle" }
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+bcv = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "bcv" }
+vanniktech-publish = { id = "com.vanniktech.maven.publish", version.ref = "vanniktech-publish" }
