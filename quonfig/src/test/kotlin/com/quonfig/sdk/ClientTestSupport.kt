@@ -129,6 +129,7 @@ internal suspend fun TestScope.makeTestClient(
     initTimeout: Duration = Quonfig.DEFAULT_INIT_TIMEOUT,
     executor: Executor = DirectExecutor(),
     logs: QuonfigLogSink = CapturingLogSink(),
+    telemetry: TelemetryReporter? = null,
 ): Quonfig {
     val loader = Loader(TEST_SDK_KEY, context, listOf(TEST_PRIMARY), client = client, userAgent = "test", logSink = logs)
     return Quonfig.make(
@@ -142,5 +143,6 @@ internal suspend fun TestScope.makeTestClient(
         coroutineContext = backgroundScope.coroutineContext,
         ioContext = EmptyCoroutineContext,
         callbackExecutor = executor,
+        telemetry = telemetry,
     )
 }

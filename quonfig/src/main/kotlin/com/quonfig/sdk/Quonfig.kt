@@ -61,6 +61,7 @@ public class Quonfig internal constructor(
     private val ioContext: CoroutineContext,
     private val callbackExecutor: Executor,
     dispatcher: CoroutineContext,
+    private val telemetry: TelemetryReporter?,
 ) {
     private val envKey: String = envKey(options)
     private val isShutdown = AtomicBoolean(false)
@@ -92,6 +93,8 @@ public class Quonfig internal constructor(
     init {
         // Bumped on the installing thread, before listeners are posted.
         store.subscribe { changeCounter.update { it + 1 } }
+        // Each exposed read of a present key is one telemetry count (never blocks the read).
+        if (telemetry != null) store.exposureRecorder = telemetry::record
     }
 
     /** The poll loop. Its fetch applies a result only for the current context and logs degraded retries. */
@@ -311,15 +314,45 @@ public class Quonfig internal constructor(
     // Teardown
 
     /**
+     * Send the evaluation summaries recorded so far, now, instead of at the
+     * next tick. Respects the telemetry transport rules: nothing is sent while
+     * a POST is in flight or within 30s of a failed one (the window waits for
+     * the next tick). Never throws for a telemetry failure. A no-op when
+     * telemetry is off or the client is shut down.
+     */
+    @JvmSynthetic
+    public suspend fun flush() {
+        val t = telemetry ?: return
+        if (isShutdown.get()) return
+        withContext(ioContext) { t.tick() }
+    }
+
+    /** [flush] for Java. [callback], if given, runs on the main thread once done. */
+    @JvmOverloads
+    public fun flushAsync(callback: QuonfigCompletionCallback? = null) {
+        launchAsync(callback) { flush() }
+    }
+
+    /**
      * Stop polling and cancel every background task (init retries, the
      * `CONTINUE` confirm fetch). An [updateContext] still waiting throws
      * [IllegalStateException]. Idempotent. Getters keep serving the last values.
+     *
+     * The telemetry loop stops, and the live window gets one final POST of at
+     * most 5s; it is written to disk first, so a failed POST is sent on the
+     * next start. Batches retained from earlier failures are not sent here.
      */
     @JvmSynthetic
     public suspend fun shutdown() {
         if (!isShutdown.compareAndSet(false, true)) return
         poller.stop()
         failPendingSwitch()
+        telemetry?.let { t ->
+            withContext(NonCancellable) {
+                t.stop()
+                withContext(ioContext) { t.finalFlush() }
+            }
+        }
         scope.coroutineContext[Job]?.cancelAndJoin()
     }
 
@@ -740,7 +773,8 @@ public class Quonfig internal constructor(
          * a prebuilt [loader] and [persistence], runs the init state machine
          * (plan section 8), then starts polling at `options.pollInterval`.
          * [now] is a monotonic clock in milliseconds. The client's coroutines run
-         * on [coroutineContext] under a child supervisor job.
+         * on [coroutineContext] under a child supervisor job. [telemetry], when
+         * given, records exposed reads and runs its flush loop in that scope.
          */
         suspend fun make(
             options: QuonfigOptions,
@@ -757,6 +791,7 @@ public class Quonfig internal constructor(
             coroutineContext: CoroutineContext = Dispatchers.Default,
             ioContext: CoroutineContext = Dispatchers.IO,
             callbackExecutor: Executor = MainThreadExecutor,
+            telemetry: TelemetryReporter? = null,
         ): Quonfig {
             if (options.sdkKey.isBlank()) throw QuonfigInitException.MissingSdkKey()
             val log = options.logSink ?: AndroidLogSink
@@ -816,6 +851,7 @@ public class Quonfig internal constructor(
                     ioContext,
                     callbackExecutor,
                     coroutineContext,
+                    telemetry,
                 )
             try {
                 client.awaitFirstConfig(onInitFailure, cached != null, initTimeout, initRetryBackoff, now)
@@ -826,6 +862,7 @@ public class Quonfig internal constructor(
             }
             // Foreground at launch until the lifecycle provider (plan section 9) drives start/stop.
             client.poller.start(options.pollInterval)
+            telemetry?.start(scope, ioContext)
             return client
         }
     }
