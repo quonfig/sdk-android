@@ -133,6 +133,55 @@ public final class com/quonfig/sdk/EvaluationReason : java/lang/Enum {
 	public static fun values ()[Lcom/quonfig/sdk/EvaluationReason;
 }
 
+public final class com/quonfig/sdk/OnInitFailure : java/lang/Enum {
+	public static final field CONTINUE Lcom/quonfig/sdk/OnInitFailure;
+	public static final field FAIL Lcom/quonfig/sdk/OnInitFailure;
+	public static final field WAIT Lcom/quonfig/sdk/OnInitFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/OnInitFailure;
+	public static fun values ()[Lcom/quonfig/sdk/OnInitFailure;
+}
+
+public final class com/quonfig/sdk/Quonfig {
+	public final fun details (Ljava/lang/String;)Lcom/quonfig/sdk/EvaluationDetails;
+	public final fun details (Ljava/lang/String;Lcom/quonfig/sdk/QuonfigValueType;)Lcom/quonfig/sdk/EvaluationDetails;
+	public final synthetic fun duration-JjQYPqc (Ljava/lang/String;JZ)J
+	public static synthetic fun duration-JjQYPqc$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
+	public final fun durationMillis (Ljava/lang/String;J)J
+	public final fun durationMillis (Ljava/lang/String;JZ)J
+	public static synthetic fun durationMillis$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
+	public final fun getContext ()Lcom/quonfig/sdk/QuonfigContext;
+	public final fun getDouble (Ljava/lang/String;D)D
+	public final fun getDouble (Ljava/lang/String;DZ)D
+	public static synthetic fun getDouble$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;DZILjava/lang/Object;)D
+	public final fun getInt (Ljava/lang/String;J)J
+	public final fun getInt (Ljava/lang/String;JZ)J
+	public static synthetic fun getInt$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;JZILjava/lang/Object;)J
+	public final fun getSource ()Lcom/quonfig/sdk/QuonfigConfigSource;
+	public final fun isEnabled (Ljava/lang/String;)Z
+	public final fun isEnabled (Ljava/lang/String;Z)Z
+	public static synthetic fun isEnabled$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;ZILjava/lang/Object;)Z
+	public final fun isReady ()Z
+	public final fun json (Ljava/lang/String;)Ljava/lang/Object;
+	public final synthetic fun shutdown (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun string (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun string (Ljava/lang/String;Ljava/lang/String;Z)Ljava/lang/String;
+	public static synthetic fun string$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ljava/lang/String;
+	public final fun stringList (Ljava/lang/String;Ljava/util/List;)Ljava/util/List;
+	public final fun stringList (Ljava/lang/String;Ljava/util/List;Z)Ljava/util/List;
+	public static synthetic fun stringList$default (Lcom/quonfig/sdk/Quonfig;Ljava/lang/String;Ljava/util/List;ZILjava/lang/Object;)Ljava/util/List;
+	public final synthetic fun waitForReady (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/quonfig/sdk/QuonfigConfigSource : java/lang/Enum {
+	public static final field CACHE Lcom/quonfig/sdk/QuonfigConfigSource;
+	public static final field DEFAULTS Lcom/quonfig/sdk/QuonfigConfigSource;
+	public static final field NETWORK Lcom/quonfig/sdk/QuonfigConfigSource;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigConfigSource;
+	public static fun values ()[Lcom/quonfig/sdk/QuonfigConfigSource;
+}
+
 public final class com/quonfig/sdk/QuonfigContext {
 	public fun <init> (Ljava/util/Map;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -163,6 +212,26 @@ public final class com/quonfig/sdk/QuonfigContext$Builder {
 	public final fun putValue (Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/ContextValue;)Lcom/quonfig/sdk/QuonfigContext$Builder;
 }
 
+public abstract class com/quonfig/sdk/QuonfigInitException : java/lang/Exception {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/quonfig/sdk/QuonfigInitException$MissingSdkKey : com/quonfig/sdk/QuonfigInitException {
+	public fun <init> ()V
+}
+
+public final class com/quonfig/sdk/QuonfigInitException$Timeout : com/quonfig/sdk/QuonfigInitException {
+	public fun <init> ()V
+}
+
+public final class com/quonfig/sdk/QuonfigInitException$Unauthorized : com/quonfig/sdk/QuonfigInitException {
+	public fun <init> ()V
+}
+
+public final class com/quonfig/sdk/QuonfigInitException$Unavailable : com/quonfig/sdk/QuonfigInitException {
+	public fun <init> ()V
+}
+
 public final class com/quonfig/sdk/QuonfigLogLevel : java/lang/Enum {
 	public static final field DEBUG Lcom/quonfig/sdk/QuonfigLogLevel;
 	public static final field ERROR Lcom/quonfig/sdk/QuonfigLogLevel;
@@ -177,6 +246,23 @@ public final class com/quonfig/sdk/QuonfigLogLevel : java/lang/Enum {
 
 public abstract interface class com/quonfig/sdk/QuonfigLogSink {
 	public abstract fun emit (Lcom/quonfig/sdk/QuonfigLogLevel;Ljava/lang/String;)V
+}
+
+public final class com/quonfig/sdk/QuonfigOptions {
+	public final fun getApiUrls ()Ljava/util/List;
+	public final fun getDomain ()Ljava/lang/String;
+	public final fun getLogSink ()Lcom/quonfig/sdk/QuonfigLogSink;
+	public final fun getSdkKey ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigOptions$Builder {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun apiUrls (Ljava/util/List;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun build ()Lcom/quonfig/sdk/QuonfigOptions;
+	public final fun domain (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun logSink (Lcom/quonfig/sdk/QuonfigLogSink;)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final synthetic fun pollInterval-LRDsOJo (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
+	public final fun pollIntervalMillis (J)Lcom/quonfig/sdk/QuonfigOptions$Builder;
 }
 
 public abstract interface class com/quonfig/sdk/QuonfigValue {
