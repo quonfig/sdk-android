@@ -79,6 +79,40 @@ public final class com/quonfig/sdk/ContextValue$StrList : com/quonfig/sdk/Contex
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/quonfig/sdk/EvaluationDetails {
+	public fun <init> (Lcom/quonfig/sdk/QuonfigValue;Lcom/quonfig/sdk/EvaluationReason;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/EvaluationErrorCode;)V
+	public final fun component1 ()Lcom/quonfig/sdk/QuonfigValue;
+	public final fun component2 ()Lcom/quonfig/sdk/EvaluationReason;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Lcom/quonfig/sdk/EvaluationErrorCode;
+	public final fun copy (Lcom/quonfig/sdk/QuonfigValue;Lcom/quonfig/sdk/EvaluationReason;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/EvaluationErrorCode;)Lcom/quonfig/sdk/EvaluationDetails;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/EvaluationDetails;Lcom/quonfig/sdk/QuonfigValue;Lcom/quonfig/sdk/EvaluationReason;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/EvaluationErrorCode;ILjava/lang/Object;)Lcom/quonfig/sdk/EvaluationDetails;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getConfigId ()Ljava/lang/String;
+	public final fun getConfigType ()Ljava/lang/String;
+	public final fun getErrorCode ()Lcom/quonfig/sdk/EvaluationErrorCode;
+	public final fun getReason ()Lcom/quonfig/sdk/EvaluationReason;
+	public final fun getRuleIndex ()Ljava/lang/Integer;
+	public final fun getValue ()Lcom/quonfig/sdk/QuonfigValue;
+	public final fun getVariant ()Ljava/lang/String;
+	public final fun getWeightedValueIndex ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/EvaluationErrorCode : java/lang/Enum {
+	public static final field FLAG_NOT_FOUND Lcom/quonfig/sdk/EvaluationErrorCode;
+	public static final field PROVIDER_NOT_READY Lcom/quonfig/sdk/EvaluationErrorCode;
+	public static final field TYPE_MISMATCH Lcom/quonfig/sdk/EvaluationErrorCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/EvaluationErrorCode;
+	public static fun values ()[Lcom/quonfig/sdk/EvaluationErrorCode;
+}
+
 public final class com/quonfig/sdk/EvaluationReason : java/lang/Enum {
 	public static final field DEFAULT Lcom/quonfig/sdk/EvaluationReason;
 	public static final field ERROR Lcom/quonfig/sdk/EvaluationReason;
@@ -118,6 +152,111 @@ public final class com/quonfig/sdk/QuonfigContext$Builder {
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Z)Lcom/quonfig/sdk/QuonfigContext$Builder;
 	public final fun putValue (Ljava/lang/String;Ljava/lang/String;Lcom/quonfig/sdk/ContextValue;)Lcom/quonfig/sdk/QuonfigContext$Builder;
+}
+
+public final class com/quonfig/sdk/QuonfigLogLevel : java/lang/Enum {
+	public static final field DEBUG Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final field ERROR Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final field FATAL Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final field INFO Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final field TRACE Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static final field WARN Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigLogLevel;
+	public static fun values ()[Lcom/quonfig/sdk/QuonfigLogLevel;
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigLogSink {
+	public abstract fun emit (Lcom/quonfig/sdk/QuonfigLogLevel;Ljava/lang/String;)V
+}
+
+public abstract interface class com/quonfig/sdk/QuonfigValue {
+}
+
+public final class com/quonfig/sdk/QuonfigValue$Bool : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lcom/quonfig/sdk/QuonfigValue$Bool;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$Bool;ZILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$Bool;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$Dbl : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lcom/quonfig/sdk/QuonfigValue$Dbl;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$Dbl;DILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$Dbl;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$IntV : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/quonfig/sdk/QuonfigValue$IntV;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$IntV;JILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$IntV;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$Json : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$Json;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$Json;Ljava/lang/Object;ILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$Json;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$Null : com/quonfig/sdk/QuonfigValue {
+	public static final field INSTANCE Lcom/quonfig/sdk/QuonfigValue$Null;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$Str : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigValue$Str;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$Str;Ljava/lang/String;ILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$Str;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValue$StrList : com/quonfig/sdk/QuonfigValue {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/quonfig/sdk/QuonfigValue$StrList;
+	public static synthetic fun copy$default (Lcom/quonfig/sdk/QuonfigValue$StrList;Ljava/util/List;ILjava/lang/Object;)Lcom/quonfig/sdk/QuonfigValue$StrList;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/quonfig/sdk/QuonfigValueType : java/lang/Enum {
+	public static final field BOOL Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field DOUBLE Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field DURATION Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field INT Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field JSON Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field STRING Lcom/quonfig/sdk/QuonfigValueType;
+	public static final field STRING_LIST Lcom/quonfig/sdk/QuonfigValueType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/QuonfigValueType;
+	public static fun values ()[Lcom/quonfig/sdk/QuonfigValueType;
 }
 
 public final class com/quonfig/sdk/QuonfigVersion {
