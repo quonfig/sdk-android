@@ -130,6 +130,11 @@ internal object EnvelopeDecoder {
             } catch (e: JSONException) {
                 throw EnvelopeDecodeException("envelope is not a JSON object", e)
             }
+        return decode(root)
+    }
+
+    /** Decode an already-parsed body (also lets tests build Android-flavoured number trees). */
+    fun decode(root: JSONObject): DecodedEnvelope {
         val evaluations = root.opt("evaluations") as? JSONObject ?: throw EnvelopeDecodeException("evaluations is not an object")
         val meta =
             try {
