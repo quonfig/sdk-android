@@ -20,8 +20,9 @@ jobs:
   test:
     name: Test on tagged commit
     uses: ./.github/workflows/ci.yaml
-    # The fixture api-delivery job needs QUONFIG_REPO_TOKEN.
-    secrets: inherit
+    # Only the token the fixture api-delivery job needs (least privilege).
+    secrets:
+      QUONFIG_REPO_TOKEN: ${{ secrets.QUONFIG_REPO_TOKEN }}
 
   publish:
     runs-on: ubuntu-latest

@@ -5,6 +5,10 @@ on:
   pull_request:
   # publish.yaml calls this on the tagged commit; every job must pass before a publish.
   workflow_call:
+    secrets:
+      # Read access to private quonfig/api-delivery for the fixture job; it skips without it.
+      QUONFIG_REPO_TOKEN:
+        required: false
 
 permissions:
   contents: read
