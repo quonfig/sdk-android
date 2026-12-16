@@ -130,6 +130,7 @@ internal suspend fun TestScope.makeTestClient(
     executor: Executor = DirectExecutor(),
     logs: QuonfigLogSink = CapturingLogSink(),
     telemetry: TelemetryReporter? = null,
+    lifecycle: LifecycleProvider? = null,
 ): Quonfig {
     val loader = Loader(TEST_SDK_KEY, context, listOf(TEST_PRIMARY), client = client, userAgent = "test", logSink = logs)
     return Quonfig.make(
@@ -144,5 +145,6 @@ internal suspend fun TestScope.makeTestClient(
         ioContext = EmptyCoroutineContext,
         callbackExecutor = executor,
         telemetry = telemetry,
+        lifecycle = lifecycle,
     )
 }

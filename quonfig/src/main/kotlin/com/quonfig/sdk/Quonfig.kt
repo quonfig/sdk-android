@@ -63,6 +63,9 @@ public class Quonfig internal constructor(
     dispatcher: CoroutineContext,
     private val telemetry: TelemetryReporter?,
 ) {
+    /** Foreground/background handling; null without a lifecycle provider (tests, a secondary process). */
+    @Volatile private var lifecycle: LifecycleCoordinator? = null
+
     private val envKey: String = envKey(options)
     private val isShutdown = AtomicBoolean(false)
 
@@ -345,6 +348,7 @@ public class Quonfig internal constructor(
     @JvmSynthetic
     public suspend fun shutdown() {
         if (!isShutdown.compareAndSet(false, true)) return
+        lifecycle?.stop()
         poller.stop()
         failPendingSwitch()
         telemetry?.let { t ->
@@ -792,6 +796,7 @@ public class Quonfig internal constructor(
             ioContext: CoroutineContext = Dispatchers.IO,
             callbackExecutor: Executor = MainThreadExecutor,
             telemetry: TelemetryReporter? = null,
+            lifecycle: LifecycleProvider? = null,
         ): Quonfig {
             if (options.sdkKey.isBlank()) throw QuonfigInitException.MissingSdkKey()
             val log = options.logSink ?: AndroidLogSink
@@ -860,9 +865,24 @@ public class Quonfig internal constructor(
                 client.abandon()
                 throw e
             }
-            // Foreground at launch until the lifecycle provider (plan section 9) drives start/stop.
+            // Foreground at launch (sdk-swift); the lifecycle then drives start/stop.
             client.poller.start(options.pollInterval)
             telemetry?.start(scope, ioContext)
+            if (lifecycle != null) {
+                val coordinator =
+                    LifecycleCoordinator(
+                        provider = lifecycle,
+                        poller = client.poller,
+                        pollInterval = options.pollInterval,
+                        scope = scope,
+                        log = log,
+                        onBackground = { telemetry?.let { t -> withContext(ioContext) { t.flushOnBackground() } } },
+                    )
+                client.lifecycle = coordinator
+                coordinator.start()
+                // A shutdown that raced the assignment would have missed it.
+                if (client.isShutdown.get()) coordinator.stop()
+            }
             return client
         }
     }
