@@ -79,6 +79,17 @@ public final class com/quonfig/sdk/ContextValue$StrList : com/quonfig/sdk/Contex
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/quonfig/sdk/EvaluationReason : java/lang/Enum {
+	public static final field DEFAULT Lcom/quonfig/sdk/EvaluationReason;
+	public static final field ERROR Lcom/quonfig/sdk/EvaluationReason;
+	public static final field SPLIT Lcom/quonfig/sdk/EvaluationReason;
+	public static final field STATIC Lcom/quonfig/sdk/EvaluationReason;
+	public static final field TARGETING_MATCH Lcom/quonfig/sdk/EvaluationReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/quonfig/sdk/EvaluationReason;
+	public static fun values ()[Lcom/quonfig/sdk/EvaluationReason;
+}
+
 public final class com/quonfig/sdk/QuonfigContext {
 	public fun <init> (Ljava/util/Map;)V
 	public fun equals (Ljava/lang/Object;)Z
