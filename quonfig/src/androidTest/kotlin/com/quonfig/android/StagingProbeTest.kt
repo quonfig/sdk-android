@@ -16,14 +16,19 @@ import kotlin.time.Duration.Companion.seconds
  * The 5-probe contract (`test/HANDOFF.md`) against staging, run only by the
  * nightly `staging-smoke.yaml` (plan section 11, job 2), which passes the
  * staging frontend key as the instrumentation argument `quonfigStagingSdkKey`.
- * Without that argument (every PR run) the test is skipped. Probe 5 (log
- * level) is PEND, as in sdk-swift.
+ * Without that argument (every PR run) the test is skipped. The nightly also
+ * passes `quonfigStagingRequired=true`, so there a missing key fails the test
+ * instead of skipping it. Probe 5 (log level) is PEND, as in sdk-swift.
  */
 @RunWith(AndroidJUnit4::class)
 class StagingProbeTest {
     @Test
     fun fiveProbeContractAgainstStaging() {
         val sdkKey = InstrumentationRegistry.getArguments().getString(KEY_ARGUMENT).orEmpty()
+        val required = InstrumentationRegistry.getArguments().getString(REQUIRED_ARGUMENT) == "true"
+        if (required) {
+            assertTrue("$REQUIRED_ARGUMENT=true but no $KEY_ARGUMENT instrumentation argument reached the test", sdkKey.isNotBlank())
+        }
         assumeTrue("no $KEY_ARGUMENT instrumentation argument: staging probes skipped", sdkKey.isNotBlank())
         val domain = InstrumentationRegistry.getArguments().getString(DOMAIN_ARGUMENT) ?: "quonfig-staging.com"
 
@@ -70,6 +75,7 @@ class StagingProbeTest {
 
     private companion object {
         const val KEY_ARGUMENT = "quonfigStagingSdkKey"
+        const val REQUIRED_ARGUMENT = "quonfigStagingRequired"
         const val DOMAIN_ARGUMENT = "quonfigStagingDomain"
     }
 }
