@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "sdk-kotlin"
+rootProject.name = "sdk-android"
 
 include(":quonfig")
 

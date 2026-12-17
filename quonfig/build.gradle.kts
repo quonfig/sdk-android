@@ -14,7 +14,7 @@ group = providers.gradleProperty("GROUP").get()
 version = providers.gradleProperty("VERSION_NAME").get()
 
 android {
-    namespace = "com.quonfig.sdk"
+    namespace = "com.quonfig.android"
     compileSdk = 35
 
     defaultConfig {
@@ -49,7 +49,7 @@ android {
             // Tests assert the SDK reports the build's version without copying the literal.
             it.systemProperty("quonfig.expectedSdkVersion", project.version.toString())
             // The ITD checkout the drift-guard tests read. CI checks it out beside
-            // sdk-kotlin (pinned tag); -PitdDir=<path> points at another checkout.
+            // sdk-android (pinned tag); -PitdDir=<path> points at another checkout.
             val itdDir =
                 providers.gradleProperty("itdDir").orNull
                     ?: rootProject.layout.projectDirectory

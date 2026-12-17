@@ -2,9 +2,9 @@ package com.quonfig.sample
 
 import android.os.Looper
 import android.util.Log
-import com.quonfig.sdk.Quonfig
-import com.quonfig.sdk.QuonfigConfigSource
-import com.quonfig.sdk.QuonfigLogLevel
+import com.quonfig.android.Quonfig
+import com.quonfig.android.QuonfigConfigSource
+import com.quonfig.android.QuonfigLogLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first

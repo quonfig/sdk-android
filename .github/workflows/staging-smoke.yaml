@@ -30,11 +30,11 @@ jobs:
           echo "QUONFIG_STAGING_FRONTEND_SDK_KEY is not set; skipping the staging probes."
           echo "Staging smoke: skipped (no QUONFIG_STAGING_FRONTEND_SDK_KEY)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Checkout sdk-kotlin
+      - name: Checkout sdk-android
         if: env.HAS_STAGING_KEY == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
         with:
-          path: sdk-kotlin
+          path: sdk-android
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6  # v4
         if: env.HAS_STAGING_KEY == 'true'
@@ -59,7 +59,7 @@ jobs:
 
       - name: Assemble debug and androidTest APKs
         if: env.HAS_STAGING_KEY == 'true'
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         run: ./gradlew :quonfig:assembleDebugAndroidTest --stacktrace
 
       # The key reaches StagingProbeTest as an instrumentation argument
@@ -75,8 +75,8 @@ jobs:
           arch: x86_64
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          working-directory: sdk-kotlin
-          script: ./gradlew :quonfig:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.quonfig.sdk.StagingProbeTest --stacktrace
+          working-directory: sdk-android
+          script: ./gradlew :quonfig:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.quonfig.android.StagingProbeTest --stacktrace
 
       - name: Upload instrumented test reports
         if: failure()
@@ -87,5 +87,5 @@ jobs:
           # arguments, which carry the staging key) and not the HTML report
           # (it can include logcat); this repo is public.
           path: |
-            sdk-kotlin/quonfig/build/outputs/androidTest-results/connected/debug/TEST-*.xml
+            sdk-android/quonfig/build/outputs/androidTest-results/connected/debug/TEST-*.xml
           if-no-files-found: ignore

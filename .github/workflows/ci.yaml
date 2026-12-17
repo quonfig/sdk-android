@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout sdk-kotlin
+      - name: Checkout sdk-android
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
         with:
-          path: sdk-kotlin
+          path: sdk-android
 
       - name: Checkout integration-test-data
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
@@ -48,7 +48,7 @@ jobs:
       # :sample:assembleRelease is the minified (R8 full mode) sample app; the
       # emulator job runs it (plan sections 11 and 13).
       - name: Format, API check, unit tests, lint, release build
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         run: ./gradlew spotlessCheck apiCheck :quonfig:testDebugUnitTest :sample:testDebugUnitTest :quonfig:lintDebug assembleRelease :sample:assembleRelease --stacktrace
 
       - name: Upload test and lint reports
@@ -57,10 +57,10 @@ jobs:
         with:
           name: jvm-reports
           path: |
-            sdk-kotlin/quonfig/build/reports/
-            sdk-kotlin/quonfig/build/test-results/
-            sdk-kotlin/sample/build/reports/
-            sdk-kotlin/sample/build/test-results/
+            sdk-android/quonfig/build/reports/
+            sdk-android/quonfig/build/test-results/
+            sdk-android/sample/build/reports/
+            sdk-android/sample/build/test-results/
           if-no-files-found: ignore
 
   emulator:
@@ -76,10 +76,10 @@ jobs:
       AVD_ARCH: x86_64
       EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
     steps:
-      - name: Checkout sdk-kotlin
+      - name: Checkout sdk-android
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
         with:
-          path: sdk-kotlin
+          path: sdk-android
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6  # v4
         with:
@@ -100,7 +100,7 @@ jobs:
       # Build the test APKs before the emulator boots, so the boot timeout is
       # not spent compiling.
       - name: Assemble debug and androidTest APKs and the minified sample
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         run: ./gradlew :quonfig:assembleDebugAndroidTest :sample:assembleRelease --stacktrace
 
       - name: AVD cache
@@ -136,7 +136,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
-          working-directory: sdk-kotlin
+          working-directory: sdk-android
           # Line 2: install the minified (R8) sample release build and wait for its
           # self-check, which proves the SDK needs no consumer keep rules.
           script: |
@@ -149,8 +149,8 @@ jobs:
         with:
           name: emulator-reports
           path: |
-            sdk-kotlin/quonfig/build/reports/androidTests/
-            sdk-kotlin/quonfig/build/outputs/androidTest-results/
+            sdk-android/quonfig/build/reports/androidTests/
+            sdk-android/quonfig/build/outputs/androidTest-results/
           if-no-files-found: ignore
 
   fixture-api-delivery:
@@ -182,11 +182,11 @@ jobs:
           echo "QUONFIG_REPO_TOKEN is not available to this run; skipping the fixture api-delivery suite."
           echo "Fixture api-delivery: skipped (no QUONFIG_REPO_TOKEN)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Checkout sdk-kotlin
+      - name: Checkout sdk-android
         if: env.HAS_REPO_TOKEN == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
         with:
-          path: sdk-kotlin
+          path: sdk-android
 
       - name: Checkout integration-test-data
         if: env.HAS_REPO_TOKEN == 'true'
@@ -241,9 +241,9 @@ jobs:
       # (FIXTURE_DIR = ITD data/integration-tests) behind TCP fault proxies.
       - name: Fixture api-delivery suite
         if: env.HAS_REPO_TOKEN == 'true'
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         run: >-
-          ./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.sdk.fixture.*'
+          ./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.android.fixture.*'
           -PfixtureRun=1 -PapiDeliveryDir="$GITHUB_WORKSPACE/api-delivery"
           -PapiDeliveryBin="$RUNNER_TEMP/api-delivery" --stacktrace
 
@@ -253,7 +253,7 @@ jobs:
         with:
           name: fixture-api-delivery-reports
           path: |
-            sdk-kotlin/quonfig/build/reports/tests/
-            sdk-kotlin/quonfig/build/test-results/
-            sdk-kotlin/quonfig/build/fixture-logs/
+            sdk-android/quonfig/build/reports/tests/
+            sdk-android/quonfig/build/test-results/
+            sdk-android/quonfig/build/fixture-logs/
           if-no-files-found: ignore
