@@ -1,9 +1,9 @@
-# Quonfig Android SDK (Kotlin)
+# Quonfig Android SDK
 
-Kotlin/Android client SDK for [Quonfig](https://quonfig.com) feature flags and
+Android client SDK, written in Kotlin, for [Quonfig](https://quonfig.com) feature flags and
 dynamic config.
 
-- Artifact: `com.quonfig:sdk-android` (AAR), package `com.quonfig.sdk`
+- Artifact: `com.quonfig:sdk-android` (AAR), package `com.quonfig.android`
 - Android 7.0+ (minSdk 24), Kotlin and Java
 - Runtime dependencies: `kotlinx-coroutines-android` and
   `androidx.lifecycle:lifecycle-process`. Nothing else.
@@ -44,9 +44,9 @@ Java-only apps can use the SDK too: every suspend function has a callback twin.
 ## Quick start (Kotlin)
 
 ```kotlin
-import com.quonfig.sdk.OnInitFailure
-import com.quonfig.sdk.Quonfig
-import com.quonfig.sdk.QuonfigContext
+import com.quonfig.android.OnInitFailure
+import com.quonfig.android.Quonfig
+import com.quonfig.android.QuonfigContext
 import kotlin.time.Duration.Companion.seconds
 
 val context =
@@ -482,7 +482,7 @@ a sibling `../api-delivery` checkout (Go required) and the sibling
 `../integration-test-data` fixtures; every other test run skips it:
 
 ```bash
-./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.sdk.fixture.*' -PfixtureRun=1
+./gradlew :quonfig:testDebugUnitTest --tests 'com.quonfig.android.fixture.*' -PfixtureRun=1
 ```
 
 ## License

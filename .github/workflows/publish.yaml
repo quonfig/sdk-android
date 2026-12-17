@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v4
         with:
-          path: sdk-kotlin
+          path: sdk-android
           persist-credentials: false
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6  # v4
@@ -65,7 +65,7 @@ jobs:
         uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
 
       - name: Verify tag matches VERSION_NAME
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         run: |
           tag_version="${GITHUB_REF_NAME#v}"
           gradle_version="$(grep -E '^VERSION_NAME=' gradle.properties | cut -d= -f2)"
@@ -76,7 +76,7 @@ jobs:
           fi
 
       - name: Publish to Maven Central (Sonatype Central Portal)
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         env:
           # vanniktech maven-publish reads these (Gradle's ORG_GRADLE_PROJECT_
           # prefix) for in-memory GPG signing and the Central Portal token.
@@ -87,7 +87,7 @@ jobs:
         run: ./gradlew publishToMavenCentral --no-configuration-cache --stacktrace
 
       - name: Create GitHub Release
-        working-directory: sdk-kotlin
+        working-directory: sdk-android
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

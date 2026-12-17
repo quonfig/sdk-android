@@ -2,11 +2,11 @@ package com.quonfig.sample
 
 import android.app.Application
 import android.util.Log
-import com.quonfig.sdk.OnInitFailure
-import com.quonfig.sdk.Quonfig
-import com.quonfig.sdk.QuonfigInitException
-import com.quonfig.sdk.QuonfigLogger
-import com.quonfig.sdk.QuonfigOptions
+import com.quonfig.android.OnInitFailure
+import com.quonfig.android.Quonfig
+import com.quonfig.android.QuonfigInitException
+import com.quonfig.android.QuonfigLogger
+import com.quonfig.android.QuonfigOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

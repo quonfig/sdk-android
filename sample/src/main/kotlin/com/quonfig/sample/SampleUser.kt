@@ -1,6 +1,6 @@
 package com.quonfig.sample
 
-import com.quonfig.sdk.QuonfigContext
+import com.quonfig.android.QuonfigContext
 
 /** The two users the sample switches between with `updateContext`. */
 internal enum class SampleUser(

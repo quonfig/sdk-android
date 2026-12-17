@@ -30,8 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.quonfig.sdk.Quonfig
-import com.quonfig.sdk.QuonfigLogLevel
+import com.quonfig.android.Quonfig
+import com.quonfig.android.QuonfigLogLevel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
