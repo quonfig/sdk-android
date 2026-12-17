@@ -41,7 +41,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v4
 
       # ubuntu-latest ships the Android SDK (ANDROID_HOME); AGP installs any
       # missing platform or build-tools on demand.
@@ -87,7 +87,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v4
 
       # Hardware acceleration: ubuntu-latest has /dev/kvm, but the runner user
       # cannot open it until this rule is in place.
@@ -221,7 +221,7 @@ jobs:
 
       - name: Setup Gradle
         if: env.HAS_REPO_TOKEN == 'true'
-        uses: gradle/actions/setup-gradle@94baf225fe0a508e581a564467443d0e2379123b  # v4
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v4
 
       - name: Set up Go (to build api-delivery)
         if: env.HAS_REPO_TOKEN == 'true'
