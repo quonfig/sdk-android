@@ -6,7 +6,9 @@ name: Staging smoke
 #
 # Needs the repo secret QUONFIG_STAGING_FRONTEND_SDK_KEY: a qf_pk_ key for the
 # staging workspace that mirrors flag.smoke, config.string, config.int,
-# config.json and flag.segmented (D5). Without it the run skips cleanly.
+# config.json and flag.segmented (D5): the development environment of
+# e2e-flag-org/e2e-qfg-staging. Without it the run fails, so a deleted secret
+# cannot leave the nightly green while nothing is tested.
 
 on:
   schedule:
@@ -24,11 +26,12 @@ jobs:
     env:
       HAS_STAGING_KEY: ${{ secrets.QUONFIG_STAGING_FRONTEND_SDK_KEY != '' }}
     steps:
-      - name: Skipped (no staging key)
+      - name: Fail (no staging key)
         if: env.HAS_STAGING_KEY != 'true'
         run: |
-          echo "QUONFIG_STAGING_FRONTEND_SDK_KEY is not set; skipping the staging probes."
-          echo "Staging smoke: skipped (no QUONFIG_STAGING_FRONTEND_SDK_KEY)" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::the repo secret QUONFIG_STAGING_FRONTEND_SDK_KEY is not set, so the staging probes cannot run"
+          echo "Staging smoke: failed (no QUONFIG_STAGING_FRONTEND_SDK_KEY)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Checkout sdk-android
         if: env.HAS_STAGING_KEY == 'true'
