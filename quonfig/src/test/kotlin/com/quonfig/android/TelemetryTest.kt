@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Evaluation-summary telemetry (plan section 10): the aggregator, the wire
  * body (Swift's `telemetry-post.body.json` with an INT reason, `clientName`
- * `kotlin`, D17 A), the `selectedValue` shapes (D18 A), what counts as an
+ * `android`, D17 A), the `selectedValue` shapes (D18 A), what counts as an
  * exposure (D19 A), and how the client wires it in (flush, shutdown, options).
  */
 class TelemetryTest {

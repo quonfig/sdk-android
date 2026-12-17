@@ -224,7 +224,7 @@ internal class FileTelemetryQueueStore(
  * Evaluation-summary telemetry: per-flag read counters, uploaded under the SDK
  * telemetry transport policy. Port of sdk-swift `SummaryAggregator` and
  * `TelemetryUploader`, with `reason` sent as the canonical INT code (plan
- * section 10, D8) and `clientName` `kotlin`. It is the client's only telemetry:
+ * section 10, D8) and `clientName` `android`. It is the client's only telemetry:
  * context shapes and example contexts come from api-delivery
  * (`collectContextMode`), never from the client.
  *
