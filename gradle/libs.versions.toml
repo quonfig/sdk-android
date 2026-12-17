@@ -2,7 +2,7 @@
 # Runtime deps are limited to kotlinx-coroutines-android and lifecycle-process;
 # anything else at runtime needs Jeff's OK.
 [versions]
-agp = "8.13.2"
+agp = "9.5.3"
 # Kotlin 2.2 compiler still accepts apiVersion/languageVersion 1.9 (D14 consumer floor).
 kotlin = "2.2.21"
 # 1.8.x is built against Kotlin 1.9 (D14 A); 1.10+ would force consumers onto Kotlin 2.x.
